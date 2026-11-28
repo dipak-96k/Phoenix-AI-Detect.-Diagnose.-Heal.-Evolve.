@@ -6,18 +6,13 @@ from pathlib import Path
 
 import uvicorn
 
-from .core import Home
+from .core import Home, default_state_directory
 
 
 def main():
     parser = argparse.ArgumentParser(description="Phoenix local payment demo")
     parser.add_argument("command", choices=["run", "key", "_demo"], nargs="?", default="run")
-    state_root = (
-        os.environ.get("LOCALAPPDATA")
-        or os.environ.get("XDG_STATE_HOME")
-        or Path.home() / ".local/state"
-    )
-    parser.add_argument("directory", nargs="?", default=str(Path(state_root) / "PhoenixAI"))
+    parser.add_argument("directory", nargs="?", default=str(default_state_directory()))
     parser.add_argument("--role", choices=["viewer", "operator", "approver"], default="approver")
     args = parser.parse_args()
     home = Home(Path(args.directory).resolve())

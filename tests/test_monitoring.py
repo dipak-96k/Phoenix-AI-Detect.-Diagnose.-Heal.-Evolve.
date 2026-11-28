@@ -77,6 +77,11 @@ def test_evidence_uses_allowed_fields_only(home):
 def test_local_model_outage_is_recorded_monitoring_continues(rig, monkeypatch):
     home, target, engine, _ = rig
     iid = open_incident(home)
+    with database(home.db, True) as db:
+        db.execute(
+            "UPDATE incidents SET evidence=? WHERE id=?",
+            (json.dumps([{"id": "metric:1", "kind": "health_failure", "health": 0}]), iid),
+        )
 
     def offline(*args):
         raise ai.ModelUnavailable("offline")
@@ -89,7 +94,9 @@ def test_local_model_outage_is_recorded_monitoring_continues(rig, monkeypatch):
         assert db.execute("SELECT state FROM incidents WHERE id=?", (iid,)).fetchone()[0] == "OPEN"
         assert db.execute("SELECT count(*) FROM samples").fetchone()[0] == 1
         assert (
-            db.execute("SELECT count(*) FROM audit WHERE event='diagnose_incomplete'").fetchone()[0]
+            db.execute(
+                "SELECT count(*) FROM audit WHERE event='diagnose_incomplete' AND detail='Local model unavailable'"
+            ).fetchone()[0]
             == 1
         )
 

@@ -21,6 +21,7 @@ dependencies = [
 test = ["pytest>=8,<10"]
 ml = ["scikit-learn>=1.5,<2"]
 ai = ["langgraph>=1,<2", "langgraph-checkpoint-sqlite>=2,<4"]
+benchmark = ["psutil>=5.9,<8"]
 
 [project.scripts]
 phoenix = "phoenix.__main__:main"

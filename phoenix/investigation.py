@@ -121,12 +121,20 @@ class ModelUnavailable(RuntimeError):
     pass
 
 
-def ask(schema, task, evidence):
+def ask(schema, task, evidence, model=MODEL, keep_alive="5m"):
     prompt = json.dumps({"task": task, "evidence": evidence}, ensure_ascii=True)
+    output_schema = schema.model_json_schema()
+    if schema is Diagnosis:
+        if not evidence:
+            raise ValueError("A diagnosis requires observed incident evidence")
+        refs = output_schema["properties"]["evidence_refs"]
+        refs["maxItems"] = min(3, len(evidence))
+        refs["items"]["enum"] = [e["id"] for e in evidence]
     body = dict(
-        model=MODEL,
+        model=model,
+        keep_alive=keep_alive,
         stream=False,
-        format=schema.model_json_schema(),
+        format=output_schema,
         messages=[
             {
                 "role": "system",
@@ -134,7 +142,7 @@ def ask(schema, task, evidence):
             },
             {"role": "user", "content": prompt},
         ],
-        options={"temperature": 0, "num_ctx": 2048, "num_predict": 300},
+        options={"temperature": 0, "num_ctx": 2048, "num_predict": 512, "num_gpu": 0},
     )
     try:
         with httpx.Client(trust_env=False, timeout=httpx.Timeout(90, connect=2)) as client:
@@ -145,16 +153,40 @@ def ask(schema, task, evidence):
                     data.extend(chunk)
                     if len(data) > 32000:
                         raise ValueError("Model response exceeds limit")
-        return schema.model_validate_json(json.loads(data)["message"]["content"])
+        envelope = json.loads(data)
+        if envelope.get("done") is not True or envelope.get("done_reason") == "length":
+            raise ValueError("Local model response was incomplete")
+        return schema.model_validate_json(envelope["message"]["content"])
     except httpx.HTTPError as exc:
         raise ModelUnavailable("Ollama or the selected local model is unavailable") from exc
 
 
-def diagnose(evidence):
+def diagnose(evidence, model=MODEL, keep_alive="5m"):
+    # The collector reads one revision and time window. Show one example of each
+    # repeated error so a small model has room to consider both logs and code.
+    packet = []
+    log_examples = {}
+    for item in evidence:
+        if item["id"].startswith("log:") and item.get("code"):
+            code = item["code"]
+            if code in log_examples:
+                log_examples[code]["matching_logs_in_packet"] += 1
+                continue
+            item = dict(item, matching_logs_in_packet=1)
+            log_examples[code] = item
+        packet.append(item)
     result = ask(
-        Diagnosis, "Give one unverified cause, its evidence IDs, uncertainty and a test.", evidence
+        Diagnosis,
+        "Write a short JSON object with four fields. In cause, explain how the observed code "
+        "could produce the logged error. In uncertainty, name the missing observation. In "
+        "evidence_refs, copy one relevant log ID and one relevant Git ID if available. In "
+        "recommended_test, give two concrete inputs whose outcomes would distinguish the cause. "
+        "Use one sentence per text field. An unobserved input is only a hypothesis.",
+        packet,
+        model,
+        keep_alive,
     )
-    if not set(result.evidence_refs).issubset({e["id"] for e in evidence}):
+    if not set(result.evidence_refs).issubset({e["id"] for e in packet}):
         raise ValueError("Model cited an unknown evidence reference")
     return result.model_dump()
 

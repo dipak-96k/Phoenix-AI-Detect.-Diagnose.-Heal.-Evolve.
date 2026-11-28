@@ -1,0 +1,50 @@
+{
+  "incident": "3d52a1bd9bec4cf88994a38279000a7f",
+  "revision": "969ed12753425b8b3661be33bb0f12df2f34c1c2",
+  "evidence_sha256": "2363978614b965b50ff4eff9188bc66d1e872470e20a41886b0ba7534fb34270",
+  "ollama_version": "0.40.19",
+  "cpu_only": true,
+  "system": "Windows",
+  "physical_cpu_cores": 8,
+  "installed_ram_gib": 15.34,
+  "runs": [
+    {
+      "model": "qwen2.5-coder:1.5b",
+      "elapsed_seconds": 15.56,
+      "initial_ollama_rss_mib": 56.4,
+      "peak_sampled_ollama_rss_mib": 1179,
+      "minimum_available_system_gib": 1.08,
+      "memory_sample_count": 56,
+      "unverified_hypothesis": {
+        "cause": "The observed code is attempting to calculate the payable amount by subtracting the discount from the cents, but it seems to be encountering an issue with the discount type. The error message indicates that the discount type is not recognized, which could be due to incorrect data or a mismatch between the expected and actual discount type.",
+        "uncertainty": "The missing observation is the actual discount type being used in the code. Without this information, it is impossible to determine the exact cause of the error.",
+        "evidence_refs": [
+          "metric:1",
+          "log:b09b9d238f64d2cc7556b31f"
+        ],
+        "recommended_test": "Test the code with different discount types to see if the error persists. For example, test with a valid discount type and a different discount type to see if the error is specific to the discount type."
+      },
+      "model_digest": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+      "already_loaded": false
+    },
+    {
+      "model": "qwen2.5-coder:3b",
+      "elapsed_seconds": 26.01,
+      "initial_ollama_rss_mib": 56.2,
+      "peak_sampled_ollama_rss_mib": 2099.7,
+      "minimum_available_system_gib": 0.38,
+      "memory_sample_count": 93,
+      "unverified_hypothesis": {
+        "cause": "The observed code, `payable(cents, discount)`, subtracts the discount from the cents, which could result in a negative value if the discount is greater than the cents. This negative value would cause the `DISCOUNT_TYPE_ERROR` code to be logged.",
+        "uncertainty": "The missing observation is the exact value of the discount that caused the error.",
+        "evidence_refs": [
+          "log:b09b9d238f64d2cc7556b31f",
+          "git:969ed1275342"
+        ],
+        "recommended_test": "Test the function with a discount value equal to the cents to ensure it returns a non-negative value."
+      },
+      "model_digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "already_loaded": false
+    }
+  ]
+}

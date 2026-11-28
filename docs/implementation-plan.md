@@ -13,7 +13,7 @@ The owner selected Apache License 2.0 and authorized one FastAPI payment service
 | Area | Implemented | Remaining acceptance work |
 | --- | --- | --- |
 | Setup, demo and monitoring | Apache license, local-only service, bounded fault lab, SQLite, JSON logs, Prometheus exposition, native polling and incident dashboard. A real Windows run reproduced the null-discount defect and opened one incident. | Check standalone Prometheus scrape status if running Prometheus separately. |
-| ML and investigation | Optional offline comparison of thresholds and Isolation Forest on reviewed telemetry windows. Local Ollama adapter validates evidence references. A single investigation runs at a time. | Collect and label representative windows, compare the optional ML scores, and benchmark real 1.5B/3B model output and CPU RAM use. |
+| ML and investigation | The dashboard saved a real local 1.5B diagnosis and four LangGraph checkpoints. Both the 1.5B and 3B models completed the CPU benchmark on the same recorded incident. | Collect and label representative windows for the optional Isolation Forest evaluation. Assess diagnosis quality on additional incidents. |
 | Patch and recovery | An isolated demo Git repository, reviewable pricing diff, Docker verification runner, explicit Approve and Reject, expiry, replay protection, audit trail and sustained health checks. Native restart controls only the owned payment process. Rollback selects a known-good demo Git revision. | Run the real model and Docker sandbox together and have the owner review the verified candidate and approve a live recovery. |
 | Dashboard and release | Role-based local sign-in, incident evidence, review controls, audit, postmortem JSON and benchmark CSV. README includes startup and test commands. | Complete the owner walkthrough across four scenarios, retain release measurements, and decide when to publish. |
 
@@ -66,6 +66,17 @@ For each 2–3 hour session, pick one checklist item or a small related pair. Gi
 - **Done when** the comparison is reproducible and the decision is documented. If enabled, attach a versioned score to incidents and retain rule-based detection. The SRS makes FR-011 optional. A recorded deferral lets Phase 4 proceed with the Phase 2 detector.
 
 ### Phase 4 · Generate an evidence-backed diagnosis locally · Days 31–45 · P-022–027
+
+**Windows acceptance run, 29 November 2026.** The dashboard moved payment incident `3d52a1bd` to `HYPOTHESIS_READY` in 22.36 seconds. The local 1.5B model cited recorded evidence. The rollback proposal had expired, and the payment service remained healthy.
+
+Both models then ran from an unloaded state, one at a time, with the same saved evidence on an eight-core CPU and 15.34 GiB of RAM visible to Windows. Peak memory below is the sampled sum of resident memory for the Ollama server and its children. Available RAM includes the effect of other programs running during the test. [Full benchmark output](phase-4-cpu-benchmark.json)
+
+| Model | Elapsed | Peak Ollama memory | Lowest available system RAM | Review of this diagnosis |
+| --- | ---: | ---: | ---: | --- |
+| Qwen2.5-Coder 1.5B | 15.56 s | 1,179 MiB | 1.08 GiB | Identified a possible discount type mismatch. It cited metrics and an error log, omitted the Git citation and gave a generic test. |
+| Qwen2.5-Coder 3B | 26.01 s | 2,100 MiB | 0.38 GiB | Cited the log and Git revision but incorrectly attributed the type error to a negative payable amount. |
+
+Keep 1.5B as the laptop default. Four controlled requests checked the explanations against the same demo revision. For a 500-cent payment, discounts of 0 and 500 returned HTTP 200, explicit null returned HTTP 500 with `DISCOUNT_TYPE_ERROR`, and 501 returned HTTP 422 during input validation. The original log omits the triggering input. The null case reproduces the defect, while the historical cause remains a hypothesis.
 
 - **Build with Codex.** Collect bounded logs, metrics, stack frames and recent changes from the authorized repository. Redact sensitive fields before display or inference. Build a checkpointed LangGraph workflow with one local model call at a time. Validate its structured root-cause analysis with Pydantic, including source references, uncertainty and a proposed verification test.
 - **Your part.** Approve the Ollama installation and model download. Benchmark Qwen2.5-Coder 1.5B first and compare 3B if memory permits. Inspect at least one diagnosis against its cited evidence. Choose the model using measured RAM, latency and the quality of its answer. [Ollama model variants](https://ollama.com/library/qwen2.5-coder)

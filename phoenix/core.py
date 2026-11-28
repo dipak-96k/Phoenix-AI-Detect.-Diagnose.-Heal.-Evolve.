@@ -29,6 +29,15 @@ STABLE = (ROOT / "rules/stable.py").read_text(encoding="utf-8")
 SEEDED = (ROOT / "rules/seeded.py").read_text(encoding="utf-8")
 
 
+def default_state_directory():
+    base = (
+        os.environ.get("LOCALAPPDATA")
+        or os.environ.get("XDG_STATE_HOME")
+        or Path.home() / ".local/state"
+    )
+    return Path(base) / "PhoenixAI"
+
+
 def stamp(ts):
     return datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds")
 
