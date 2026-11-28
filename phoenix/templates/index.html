@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block content %}
+<div class="heading"><div><p class="eyebrow">Local workspace</p><h1>Incident overview</h1></div><a class="button secondary" href="/">Refresh</a></div>
+<div class="stats">
+<section><h2>Payment service</h2><strong class="status {{health|lower}}">{{health}}</strong><small>{{base}}</small></section>
+<section><h2>Open incidents</h2><strong>{{counts.active or 0}}</strong><small>{{counts.total}} recorded in total</small></section>
+<section><h2>Awaiting approval</h2><strong>{{counts.pending or 0}}</strong><small>Human recovery decisions</small></section></div>
+<section class="panel"><div class="sectionhead"><h2>Incidents</h2>{% if sample %}<small>Last sample {{sample.at|stamp}}</small>{% endif %}</div>
+{% if states %}<form class="row" method="get" action="/"><label for="state">Incident state</label><select id="state" name="state"><option value="">All states</option>{% for s in states %}<option value="{{s}}" {% if s == selected_state %}selected{% endif %}>{{s|replace('_',' ')}}</option>{% endfor %}</select><button class="secondary">Filter</button></form>{% endif %}
+{% if incidents %}<div class="scroll"><table><thead><tr><th>Incident</th><th>Signal</th><th>Severity</th><th>State</th><th>Opened (UTC)</th></tr></thead><tbody>
+{% for r in incidents %}<tr><td><a href="/incidents/{{r.id}}">{{r.id[:8]}}</a></td><td>{{r.kind|replace('_',' ')}}</td><td>{{r.severity}}</td><td>{{r.state|replace('_',' ')}}</td><td>{{r.opened|stamp}}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="empty">No incidents recorded. Detected payment errors, health failures and missing telemetry will appear here.</p>{% endif %}</section>
+{% if session.role != 'viewer' %}<section class="panel"><h2>Demo fault exercises</h2><p>Run a bounded scenario on the local payment service. Health and metrics faults appear after two polls. Payment scenarios generate traffic for two rule windows.</p>
+<form method="post" action="/lab" class="row"><input type="hidden" name="csrf" value="{{session.csrf}}"><label for="scenario">Scenario</label>
+<select id="scenario" name="scenario"><option value="unhealthy">Unhealthy service</option><option value="metrics_paused">Paused metrics</option><option value="payment_error">Payment error spike</option><option value="missing_discount">Missing discount</option></select><button>Run exercise</button></form></section>{% endif %}
+{% endblock %}

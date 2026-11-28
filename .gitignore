@@ -1,0 +1,9 @@
+.phoenix/
+.venv/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+dist/
+build/

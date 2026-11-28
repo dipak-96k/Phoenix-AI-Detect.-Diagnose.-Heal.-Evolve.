@@ -1,2 +1,72 @@
-# Phoenix-AI-Detect.-Diagnose.-Heal.-Evolve.
-Phoenix AI — An intelligent self-healing software system powered by AI agents that monitors applications, detects failures, analyzes root causes, and recommends verified fixes or safe rollbacks.
+# Phoenix AI
+
+Phoenix monitors one simulated FastAPI payment service at `127.0.0.1:8001`. It records telemetry and incidents in SQLite, collects evidence, and lets a human review and authorize recovery from the local dashboard. The demo uses dummy amounts in cents and has no payment gateway. Its core runs on CPU with Python, Git and SQLite. No cloud account, API key or subscription is needed to run it.
+
+## Run on Windows or Linux
+
+Use Python 3.11 or later and Git on your path. From the repository, create an environment and install the project. These Windows commands also install the test tools.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[test]"
+.\.venv\Scripts\python -m phoenix run
+```
+
+On Linux use `.venv/bin/python` in the last two commands. Leave the server terminal open. In a second terminal, retrieve the local approver key with the same Python environment.
+
+```powershell
+.\.venv\Scripts\python -m phoenix key
+```
+
+Open [the dashboard](http://127.0.0.1:8000) and enter the key. Use `key --role viewer` or `key --role operator` for a lower-privilege session. Keys are private to the OS account. The approver can also perform operator tasks. Use **Sign out** to switch roles. The payment service exposes [health](http://127.0.0.1:8001/health), [metrics](http://127.0.0.1:8001/metrics) and its [FastAPI interface](http://127.0.0.1:8001/docs).
+
+The controller starts its own payment process and verifies its identity on the fixed address. Both services bind only to loopback. Keep ports 8000 and 8001 available. Ctrl+C in the server terminal stops the controller and its child. Restarting the controller preserves local history. The default state directory is `%LOCALAPPDATA%\PhoenixAI` on Windows and `$XDG_STATE_HOME/PhoenixAI` or `~/.local/state/PhoenixAI` on Linux. For a disposable exercise, supply a new directory to both commands, for example `python -m phoenix run .phoenix` and `python -m phoenix key .phoenix`. Use a private, unsynced directory for persistent work.
+
+## Walk through an incident
+
+1. Submit a dummy transaction using the FastAPI interface or the command below. The response includes a simulated transaction ID, the amount and a request ID that appears in the local JSON log.
+2. In the dashboard, run **Unhealthy service**. Refresh after two five-second checks. Open the incident and inspect its evidence.
+3. Select **Restart payment service** and **Request approval**. Inspect the incident, named target, exact operation, revision and expiry. Try **Reject** first. The process keeps running and the rejection appears in the audit trail.
+4. To exercise an actual recovery, request a new action, review it and choose **Approve and execute** yourself. Each decision is single-use and expires five minutes after the proposal. Refresh to see health verification. Three consecutive healthy traffic intervals are required. A failed observation window escalates the incident.
+5. Download the incident report and benchmark CSV. Evidence, unverified hypotheses, patch test results and recovery decisions are separate fields.
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8001/payments -ContentType application/json -Body '{"amount_cents":500,"discount_cents":50}'
+```
+
+## Detection and diagnostic exercises
+
+| Dashboard exercise | Expected result |
+| --- | --- |
+| Unhealthy service | Two consecutive failed health checks open a health incident. A managed restart clears the transient fault. |
+| Paused metrics | Two missing scrapes open a telemetry incident. Freshness shows `UNKNOWN`. |
+| Payment error spike | Bounded synthetic traffic drives the 5xx rate above 10% over two consecutive 60-second windows with at least 20 requests per window. Repeated detections share one incident. |
+| Missing discount | A dummy payment with an explicit null discount reproduces an ordinary pricing defect in the seeded release. The incident links the error to its request IDs and Git revision. The stable release handles the same input. |
+
+The native monitor reads the Prometheus exposition endpoint directly every five seconds. To also use a standalone Prometheus, run it on the same host with [the scrape configuration](ops/prometheus.yml) and a bounded retention, e.g. `--storage.tsdb.retention.time=1d`. Lack of fresh samples results in `UNKNOWN`. The native monitor retains one day of samples, rotates JSON logs, and keeps incident evidence and append-only audit records in SQLite.
+
+## Local AI and patch verification
+
+For local model inference, install [Ollama](https://ollama.com/) and pull `qwen2.5-coder:1.5b`. With its server on `127.0.0.1:11434`, use **Investigate with Ollama** in an incident. Phoenix sends a bounded evidence packet with approved fields, validates the response schema and evidence IDs, and labels the result unverified. One job runs at a time. The optional `ai` dependency group adds LangGraph and local SQLite checkpoints. Monitoring continues during model outages.
+
+For a missing-discount incident, choose **Generate patch** and inspect the diff. To verify it, provide a local Linux container engine with a Docker-compatible CLI, prefetch `docker pull python:3.13-alpine`, and select **Run isolated tests**. Phoenix checks the allowed file and replacement, opens a disposable Git worktree at the incident revision and runs the same three pricing tests on the original and proposed code. The baseline must fail the null-discount regression and the candidate must pass all three. The test container uses its local image ID, no network or host mounts, a read-only filesystem, a non-root user, and CPU, memory, process and time limits. A missing model, missing sandbox, invalid output or failed check leaves the candidate unverified.
+
+**Approved code changes in this version** promote only the verified fix for the demo pricing rule. The reviewable artifact includes its diff, hash, base revision and test results. Rollback selects a known-good demo Git release. The supported configuration change is the simulated transaction limit (100 to 100,000 cents). All four operations use the same dashboard approval policy. The controller validates the owned child, target, incident and exact payload immediately before execution. It consumes the decision before running the operation and escalates interrupted executions. It cannot accept a shell command, arbitrary path, external URL or release from the model.
+
+## Tests
+
+To evaluate optional anomaly scoring, install the `ml` dependency group. Run `python -m phoenix.evaluation export STATE_DIRECTORY` to export observed windows as CSV. Review the timestamps against the fault exercises and fill in each label with 0 for normal or 1 for a fault. Run `python -m phoenix.evaluation evaluate reviewed.csv` to compare deterministic rules and Isolation Forest on chronological 60/20/20 splits. The report includes per-window scores, model version, precision, recall, F1 and false alerts. Live recovery decisions always use deterministic policy.
+
+```powershell
+.\.venv\Scripts\python -m pytest
+```
+
+The opt-in live check starts both processes on the real loopback ports with disposable state. It makes a healthy payment, injects a missing-discount fault, waits for the detection windows, reads the report and rejects a proposed restart in the dashboard flow. Stop any existing demo before running it.
+
+```powershell
+$env:PHOENIX_LIVE_TEST = "1"
+.\.venv\Scripts\python -m pytest tests/test_live_demo.py -s
+Remove-Item Env:\PHOENIX_LIVE_TEST
+```
+
+See the [implementation plan](docs/implementation-plan.md) for milestones, acceptance tests and outstanding release work. Apache License 2.0 applies to this repository. [License text](LICENSE)

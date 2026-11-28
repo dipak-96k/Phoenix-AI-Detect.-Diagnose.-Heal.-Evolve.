@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Incident overview{% endblock %} · Phoenix AI</title>
+<link rel="stylesheet" href="/static/dashboard.css"></head><body>
+<header><div class="bar"><a class="brand" href="/">Phoenix <span>AI</span></a>
+{% if session %}<nav aria-label="Main navigation"><a href="/">Overview</a><a href="/audit">Audit trail</a><a href="/api/benchmarks.csv">Export metrics</a></nav>
+<form class="signout" method="post" action="/logout"><input type="hidden" name="csrf" value="{{session.csrf}}"><button class="textbutton">Sign out</button></form>{% endif %}</div></header>
+<main>{% block content %}{% endblock %}</main></body></html>

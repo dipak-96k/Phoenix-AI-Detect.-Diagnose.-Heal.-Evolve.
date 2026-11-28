@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}Incident {{incident.id[:8]}}{% endblock %}{% block content %}
+<a href="/">← Overview</a><div class="heading"><div><p class="eyebrow">Incident {{incident.id[:8]}}</p><h1>{{incident.kind|replace('_',' ')|capitalize}}</h1></div><a class="button secondary" href="/api/reports/{{incident.id}}">Export report</a></div>
+<p class="summary"><strong>{{incident.state|replace('_',' ')}}</strong> · {{incident.severity}} severity · {{target}} · {{incident.opened|stamp}}</p>
+<section class="panel"><h2>Evidence</h2><pre>{{incident.evidence|pretty}}</pre>
+{% if incident.diagnosis %}<h3>Unverified hypothesis</h3><pre>{{incident.diagnosis|pretty}}</pre>{% endif %}
+{% if incident.verification %}<h3>Verified candidate</h3><pre>{{incident.verification|pretty}}</pre>{% endif %}
+{% if proposal %}<h3>Proposed payment rule change</h3><pre>{{proposal.diff}}</pre>{% endif %}
+{% if session.role != 'viewer' and incident.state in ['OPEN','REOPENED','HYPOTHESIS_READY','PATCH_PROPOSED','VERIFIED_CANDIDATE','REJECTED'] %}<form class="row" method="post" action="/incidents/{{incident.id}}/investigate"><input type="hidden" name="csrf" value="{{session.csrf}}">
+<button name="task" value="diagnose">Investigate with Ollama</button><button class="secondary" name="task" value="propose">Generate patch</button>{% if proposal %}<button class="secondary" name="task" value="verify">Run isolated tests</button>{% endif %}</form>{% endif %}</section>
+<section class="panel"><h2>Recovery</h2>
+{% if session.role != 'viewer' and incident.state in ['OPEN','REOPENED','HYPOTHESIS_READY','PATCH_PROPOSED','VERIFIED_CANDIDATE','REJECTED','ESCALATED'] %}
+<form class="row" method="post" action="/incidents/{{incident.id}}/propose"><input type="hidden" name="csrf" value="{{session.csrf}}">
+<label for="op">Action</label><select id="op" name="operation"><option value="restart">Restart payment service</option><option value="rollback">Roll back to stable release</option>
+{% if incident.verification %}<option value="apply_patch">Apply verified payment patch</option>{% endif %}<option value="set_limit">Change simulated payment limit</option></select>
+<label for="limit">New limit (cents, for limit changes)</label><input id="limit" type="number" name="limit" min="100" max="100000"><button>Request approval</button></form>{% endif %}
+{% for a in actions %}<article><h3>{{a.operation|replace('_',' ')|capitalize}} · {{a.status}}</h3><p>Target {{a.target}} · Expires {{a.expires|stamp}}</p><pre>{{a.payload|pretty}}</pre>
+{% if a.status=='PENDING' and session.role=='approver' %}<form method="post" class="row" action="/actions/{{a.id}}/reject"><input type="hidden" name="csrf" value="{{session.csrf}}"><input type="hidden" name="fingerprint" value="{{a.fingerprint}}">
+<button class="secondary">Reject</button><button formaction="/actions/{{a.id}}/approve">Approve and execute</button></form>{% endif %}</article>{% else %}<p>No recovery has been proposed.</p>{% endfor %}</section>
+<section class="panel"><h2>Incident timeline</h2>{% include "events.html" %}</section>
+{% endblock %}
