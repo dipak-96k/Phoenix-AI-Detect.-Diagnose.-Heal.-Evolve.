@@ -142,3 +142,16 @@ def test_viewer_and_exports(rig):
     assert client.get("/audit").status_code == 200
     assert client.get("/api/reports/" + iid).json()["unverified_hypothesis"] is None
     assert "detection_after_maturity_s" in client.get("/api/benchmarks.csv").text
+
+
+def test_login_direct_navigation_and_retry(rig):
+    home, _, _, client = rig
+    assert "Local access key" in client.get("/login").text
+    failed = client.post(
+        "/login", data={"key": "invalid-demo-input"}, headers={"Origin": "http://127.0.0.1:8000"}
+    )
+    assert failed.status_code == 403 and 'role="alert"' in failed.text
+    assert 'type="password"' in failed.text and "invalid-demo-input" not in failed.text
+    assert client.get("/api/incidents").status_code == 401
+    login(home, client, "viewer")
+    assert client.get("/login").headers["location"] == "/"

@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block title %}Sign in{% endblock %}{% block content %}
 <section class="login"><p class="eyebrow">Local dashboard</p><h1>Sign in to Phoenix</h1>
-<p>Get your dashboard access key from the project terminal.</p><pre>python -m phoenix key</pre>
+<p>Run this command in the project terminal. Paste the key it prints into the field below.</p><pre>python -m phoenix key</pre>
+{% if error %}<p role="alert">{{error}}</p>{% endif %}
 <form action="/login" method="post"><label for="key">Local access key</label><input id="key" name="key" type="password" required autocomplete="current-password"><button>Sign in</button></form></section>
 {% endblock %}

@@ -94,6 +94,27 @@ def test_local_model_outage_is_recorded_monitoring_continues(rig, monkeypatch):
         )
 
 
+def test_offline_pricing_hypothesis_requires_log_and_matching_revision(rig):
+    from conftest import login
+
+    home, _, _, client = rig
+    iid = open_incident(home, "payment_errors")
+    rev = home.config()["revision"]
+    log = {"id": "log:" + "a" * 24, "code": "DISCOUNT_TYPE_ERROR"}
+    git = {"id": "git:" + rev[:12], "revision": rev, "file": "payment_rule.py", "source": SEEDED}
+    assert ai.pricing_hypothesis([log]) is None
+    assert ai.pricing_hypothesis([git]) is None
+    assert ai.pricing_hypothesis([log, dict(git, source=STABLE)]) is None
+    assert ai.pricing_hypothesis([log, dict(git, id="git:missing")]) is None
+    with database(home.db, True) as db:
+        db.execute("UPDATE incidents SET evidence=? WHERE id=?", (json.dumps([log, git]), iid))
+    login(home, client, "viewer")
+    report = client.get("/api/reports/" + iid).json()
+    assert report["unverified_rule_hypothesis"]["evidence_refs"] == [log["id"], git["id"]]
+    assert report["unverified_hypothesis"] is None and report["patch_test_evidence"] is None
+    assert "Rule-based hypothesis" in client.get("/incidents/" + iid).text
+
+
 def test_unlinked_diagnosis_and_external_patch_rejected(monkeypatch):
     bad = ai.Diagnosis(
         cause="Example",

@@ -18,6 +18,7 @@ from starlette.responses import HTMLResponse
 
 from .core import BASE, MODEL, POLL, ROOT, TARGET, WEB, audit, database, stamp
 from .engine import Engine, Refused
+from .investigation import pricing_hypothesis
 from .target import Target, TargetUnavailable
 
 
@@ -148,6 +149,14 @@ def create_app(home, target=None, *, background=True):
     def valid_id(value):
         return len(value) == 32 and all(c in "0123456789abcdef" for c in value)
 
+    @app.get("/login")
+    def login_page(request: Request):
+        try:
+            check(request)
+        except HTTPException:
+            return page("login.html")
+        return RedirectResponse("/", 303)
+
     @app.post("/login")
     async def login(request: Request):
         f = await form(request)
@@ -158,7 +167,12 @@ def create_app(home, target=None, *, background=True):
             ):
                 role = candidate
         if role is None:
-            raise HTTPException(403, "Invalid local access key")
+            response = page(
+                "login.html",
+                error="That key was not recognized. Copy the key from the project terminal and try again.",
+            )
+            response.status_code = 403
+            return response
         now = time.time()
         for old in [k for k, s in sessions.items() if s["expires"] <= now]:
             sessions.pop(old, None)
@@ -225,8 +239,10 @@ def create_app(home, target=None, *, background=True):
             proposal = db.execute(
                 "SELECT * FROM proposals WHERE incident=? AND base=?", (iid, r["revision"])
             ).fetchone()
+        rule_hypothesis = pricing_hypothesis(json.loads(r["evidence"]))
         return dict(
             incident=present_incident(r),
+            rule_hypothesis=rule_hypothesis.model_dump() if rule_hypothesis else None,
             actions=[dict(a) for a in actions],
             events=[dict(e) for e in events],
             proposal=dict(proposal) if proposal else None,
@@ -324,6 +340,7 @@ def create_app(home, target=None, *, background=True):
                 status=r["state"],
                 observed=json.loads(r["evidence"]),
                 unverified_hypothesis=json.loads(r["diagnosis"] or "null"),
+                unverified_rule_hypothesis=data["rule_hypothesis"],
                 proposed_patch=data["proposal"],
                 patch_test_evidence=json.loads(r["verification"] or "null"),
                 timeline=data["events"],

@@ -84,6 +84,39 @@ class Candidate(BaseModel):
     replacement: str = Field(max_length=1000)
 
 
+def pricing_hypothesis(evidence: list[dict]) -> Diagnosis | None:
+    error = next(
+        (
+            e
+            for e in evidence
+            if e.get("code") == "DISCOUNT_TYPE_ERROR"
+            and re.fullmatch(r"log:[0-9a-f]{24}", str(e.get("id", "")))
+        ),
+        None,
+    )
+    rule = next(
+        (
+            e
+            for e in evidence
+            if e.get("file") == RULE
+            and e.get("source") == SEEDED
+            and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", str(e.get("revision", "")))
+            and e.get("id") == "git:" + e["revision"][:12]
+        ),
+        None,
+    )
+    if not error or not rule:
+        return None
+    return Diagnosis(
+        cause="The payment log records a discount type error. The recorded pricing rule subtracts "
+        "the discount directly, so an explicit null discount could explain the failure.",
+        uncertainty="The log omits request amounts and discount values. The original input is unknown.",
+        evidence_refs=[error["id"], rule["id"]],
+        recommended_test="In isolation at the recorded revision, compare a 500-cent payment with "
+        "discount 0 against the same payment with discount null.",
+    )
+
+
 class ModelUnavailable(RuntimeError):
     pass
 

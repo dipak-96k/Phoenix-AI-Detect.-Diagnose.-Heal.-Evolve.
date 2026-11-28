@@ -2,6 +2,10 @@
 <a href="/">← Overview</a><div class="heading"><div><p class="eyebrow">Incident {{incident.id[:8]}}</p><h1>{{incident.kind|replace('_',' ')|capitalize}}</h1></div><a class="button secondary" href="/api/reports/{{incident.id}}">Export report</a></div>
 <p class="summary"><strong>{{incident.state|replace('_',' ')}}</strong> · {{incident.severity}} severity · {{target}} · {{incident.opened|stamp}}</p>
 <section class="panel"><h2>Evidence</h2><pre>{{incident.evidence|pretty}}</pre>
+{% if rule_hypothesis %}<h3>Rule-based hypothesis · unverified</h3>
+<p>{{rule_hypothesis.cause}} {{rule_hypothesis.uncertainty}}</p>
+<p><strong>Evidence</strong> {{rule_hypothesis.evidence_refs|join(' · ')}}</p>
+<p><strong>Suggested test</strong> {{rule_hypothesis.recommended_test}}</p>{% endif %}
 {% if incident.diagnosis %}<h3>Unverified hypothesis</h3><pre>{{incident.diagnosis|pretty}}</pre>{% endif %}
 {% if incident.verification %}<h3>Verified candidate</h3><pre>{{incident.verification|pretty}}</pre>{% endif %}
 {% if proposal %}<h3>Proposed payment rule change</h3><pre>{{proposal.diff}}</pre>{% endif %}

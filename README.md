@@ -47,6 +47,8 @@ The native monitor reads the Prometheus exposition endpoint directly every five 
 
 ## Local AI and patch verification
 
+The missing-discount incident can also be investigated offline. When both a matching error log and the seeded Git rule are present, the incident view and JSON report include a rule-based hypothesis, its two evidence references and a suggested regression test. The observed log omits the request value, so the proposed cause stays unverified.
+
 For local model inference, install [Ollama](https://ollama.com/) and pull `qwen2.5-coder:1.5b`. With its server on `127.0.0.1:11434`, use **Investigate with Ollama** in an incident. Phoenix sends a bounded evidence packet with approved fields, validates the response schema and evidence IDs, and labels the result unverified. One job runs at a time. The optional `ai` dependency group adds LangGraph and local SQLite checkpoints. Monitoring continues during model outages.
 
 For a missing-discount incident, choose **Generate patch** and inspect the diff. To verify it, provide a local Linux container engine with a Docker-compatible CLI, prefetch `docker pull python:3.13-alpine`, and select **Run isolated tests**. Phoenix checks the allowed file and replacement, opens a disposable Git worktree at the incident revision and runs the same three pricing tests on the original and proposed code. The baseline must fail the null-discount regression and the candidate must pass all three. The test container uses its local image ID, no network or host mounts, a read-only filesystem, a non-root user, and CPU, memory, process and time limits. A missing model, missing sandbox, invalid output or failed check leaves the candidate unverified.
