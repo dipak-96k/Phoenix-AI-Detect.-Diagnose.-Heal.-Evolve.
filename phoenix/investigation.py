@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import time
 from datetime import datetime
+from pathlib import Path
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
@@ -211,31 +212,38 @@ def change_diff(before, after):
     )
 
 
-# The candidate vocabulary deliberately permits only the two packaged arithmetic functions.
-# Neither generated tests nor model-provided command strings run on the host.
-RUN_TESTS = """
-import json, sys, unittest
-namespace = {}
-exec(compile(sys.stdin.read(), 'payment_rule.py', 'exec'), namespace)
-payable = namespace['payable']
-class PricingTests(unittest.TestCase):
-    def test_normal(self):
-        self.assertEqual(payable(250, 0), 250)
-    def test_discount(self):
-        self.assertEqual(payable(250, 40), 210)
-    def test_missing(self):
-        self.assertEqual(payable(250, None), 250)
-r = unittest.TestResult()
-unittest.defaultTestLoader.loadTestsFromTestCase(PricingTests).run(r)
-print(json.dumps({'tests':r.testsRun,'failures':[t.id() for t, _ in r.failures+r.errors]}))
-sys.exit(0 if r.wasSuccessful() else 1)
-"""
+SANDBOX_PROGRAM = Path(__file__).with_name("pricing_sandbox.py")
+
+
+def docker_prefix():
+    docker = shutil.which("docker")
+    if docker:
+        host = (
+            "npipe:////./pipe/docker_engine" if os.name == "nt" else "unix:///var/run/docker.sock"
+        )
+        return [docker, "--host", host]
+    if os.name == "nt" and (wsl := shutil.which("wsl.exe")):
+        return [
+            wsl,
+            "--distribution",
+            "PhoenixDocker",
+            "--cd",
+            "/",
+            "--exec",
+            "/usr/bin/env",
+            "-i",
+            "PATH=/usr/bin:/bin",
+            "HOME=/nonexistent",
+            "/usr/bin/docker",
+            "--host",
+            "unix:///var/run/docker.sock",
+        ]
+    raise RuntimeError("Docker unavailable; candidate has no sandbox verification")
 
 
 def local_docker(*args, **kwargs):
-    host = "npipe:////./pipe/docker_engine" if os.name == "nt" else "unix:///var/run/docker.sock"
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("DOCKER_")}
-    return subprocess.run(["docker", "--host", host, *args], env=env, **kwargs)
+    return subprocess.run([*docker_prefix(), *args], env=env, **kwargs)
 
 
 def sandbox(source, image):
@@ -250,6 +258,7 @@ def sandbox(source, image):
         "--name",
         name,
         "--network=none",
+        "--cgroupns=private",
         "--read-only",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
@@ -258,29 +267,53 @@ def sandbox(source, image):
         "--memory-swap=128m",
         "--cpus=0.5",
         "--pids-limit=32",
-        "--entrypoint=python",
+        "--entrypoint=/usr/bin/env",
         image,
+        "-i",
+        "PATH=/usr/local/bin:/usr/bin:/bin",
+        "LC_ALL=C.UTF-8",
+        "/usr/local/bin/python",
         "-I",
         "-B",
         "-S",
-        "-c",
-        RUN_TESTS,
+        "-",
     ]
     try:
-        run = local_docker(*command, input=source, capture_output=True, text=True, timeout=25)
+        program = SANDBOX_PROGRAM.read_text(encoding="utf-8") + f"\nrun({source!r})\n"
+        run = local_docker(*command, input=program, capture_output=True, text=True, timeout=25)
     except subprocess.TimeoutExpired:
         local_docker("rm", "-f", name, capture_output=True, timeout=8)
         raise
+    if run.returncode == 2:
+        raise RuntimeError("Sandbox isolation checks did not pass")
     if run.returncode not in (0, 1):
         raise RuntimeError("Sandbox could not start")
-    return {"exit_code": run.returncode, **json.loads(run.stdout)}
+    result = json.loads(run.stdout)
+    checks = (
+        "non_root",
+        "capabilities_dropped",
+        "no_new_privileges",
+        "read_only_root",
+        "network_disabled",
+        "environment_cleared",
+        "memory_bounded",
+        "cpu_bounded",
+        "processes_bounded",
+    )
+    if any(result.get("isolation", {}).get(check) is not True for check in checks):
+        raise ValueError("Sandbox isolation checks did not pass")
+    return {
+        "exit_code": run.returncode,
+        "tests": result["tests"],
+        "failures": result["failures"],
+        "isolation": result["isolation"],
+    }
 
 
 def verify(home, revision, replacement):
     if replacement != STABLE:
         raise ValueError("Unauthorized payment rule")
-    if not shutil.which("docker"):
-        raise RuntimeError("Docker unavailable; candidate has no sandbox verification")
+    docker_prefix()
     image = local_docker(
         "image",
         "inspect",
@@ -289,7 +322,7 @@ def verify(home, revision, replacement):
         "{{.Id}}",
         capture_output=True,
         text=True,
-        timeout=5,
+        timeout=15,
     )
     if image.returncode or not re.fullmatch(r"sha256:[a-f0-9]{64}", image.stdout.strip()):
         raise RuntimeError("Local python:3.13-alpine sandbox image unavailable")
@@ -301,13 +334,16 @@ def verify(home, revision, replacement):
             raise ValueError("The seeded pricing defect is absent at this revision")
         diff = change_diff(before, replacement)
         first = sandbox(before, image_id)
-        path.write_text(replacement, encoding="utf-8")
+        path.write_text(replacement, encoding="utf-8", newline="\n")
+        home.git("-C", str(work), "diff", "--check", "--", RULE, outside=True)
         after = sandbox(path.read_text(encoding="utf-8"), image_id)
     if (
         first["exit_code"] != 1
         or first["tests"] != 3
         or first["failures"] != ["__main__.PricingTests.test_missing"]
-        or after != {"exit_code": 0, "tests": 3, "failures": []}
+        or after["exit_code"] != 0
+        or after["tests"] != 3
+        or after["failures"] != []
     ):
         raise ValueError("Regression verification failed")
     return dict(
@@ -318,5 +354,7 @@ def verify(home, revision, replacement):
         before=first,
         after=after,
         image=image_id,
+        checks={"allowed_file": RULE, "matches_reviewed_source": True, "git_diff_check": True},
+        limits={"memory_mib": 128, "cpus": 0.5, "processes": 32, "timeout_seconds": 25},
         at=time.time(),
     )

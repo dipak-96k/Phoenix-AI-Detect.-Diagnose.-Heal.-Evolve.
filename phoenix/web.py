@@ -258,7 +258,10 @@ def create_app(home, target=None, *, background=True):
 
     @app.get("/incidents/{iid}")
     def incident(iid: str, request: Request):
-        return page("incident.html", session=check(request), **detail(iid))
+        session = check(request)
+        data = detail(iid)
+        verification = json.loads(data["incident"]["verification"] or "null")
+        return page("incident.html", session=session, verification=verification, **data)
 
     @app.get("/audit")
     def audit_view(request: Request):

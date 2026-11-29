@@ -401,10 +401,16 @@ class Engine:
                     "VERIFIED_CANDIDATE",
                 }:
                     raise Refused("Incident is outside an investigable state")
-                db.execute(
-                    "UPDATE incidents SET state=? WHERE id=?",
-                    ("TESTING" if task == "verify" else "INVESTIGATING", iid),
-                )
+                if task == "verify":
+                    if row["verification"]:
+                        audit(
+                            db, "worker", "previous_verification", iid, detail=row["verification"]
+                        )
+                    db.execute(
+                        "UPDATE incidents SET state='TESTING',verification=NULL WHERE id=?", (iid,)
+                    )
+                else:
+                    db.execute("UPDATE incidents SET state='INVESTIGATING' WHERE id=?", (iid,))
                 event = {
                     "verify": "verification_requested",
                     "propose": "patch_requested",
@@ -418,7 +424,9 @@ class Engine:
 
     def _investigate(self, row, task):
         iid, started = row["id"], time.monotonic()
-        failure_state = row["state"]
+        failure_state = (
+            "PATCH_PROPOSED" if task == "verify" and row["verification"] else row["state"]
+        )
         try:
             evidence = json.loads(row["evidence"])
             if task in {"propose", "verify"}:
@@ -489,6 +497,7 @@ class Engine:
                     "Docker unavailable; candidate has no sandbox verification",
                     "Local python:3.13-alpine sandbox image unavailable",
                     "Sandbox could not start",
+                    "Sandbox isolation checks did not pass",
                 }:
                     detail = str(exc)
                 audit(db, "worker", task + "_incomplete", iid, detail=detail)

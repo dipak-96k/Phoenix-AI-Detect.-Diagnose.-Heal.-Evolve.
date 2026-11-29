@@ -7,8 +7,17 @@
 <p><strong>Evidence</strong> {{rule_hypothesis.evidence_refs|join(' · ')}}</p>
 <p><strong>Suggested test</strong> {{rule_hypothesis.recommended_test}}</p>{% endif %}
 {% if incident.diagnosis %}<h3>Unverified hypothesis</h3><pre>{{incident.diagnosis|pretty}}</pre>{% endif %}
-{% if incident.verification %}<h3>Verified candidate</h3><pre>{{incident.verification|pretty}}</pre>{% endif %}
 {% if proposal %}<h3>Proposed payment rule change</h3><pre>{{proposal.diff}}</pre>{% endif %}
+{% if verification %}
+<h3>Isolated test results</h3>
+<div class="scroll"><table aria-label="Pricing regression results">
+<thead><tr><th scope="col">Payment rule</th><th scope="col">Tests passed</th><th scope="col">Null discount</th></tr></thead>
+<tbody>{% for label, result in [('Original', verification.before), ('Proposed', verification.after)] %}
+<tr><th scope="row">{{label}}</th><td>{{result.tests - result.failures|length}} of {{result.tests}}</td>
+<td>{{'Failed' if '__main__.PricingTests.test_missing' in result.failures else 'Passed'}}</td></tr>
+{% endfor %}</tbody></table></div>
+<details><summary>Test evidence, revision and hashes</summary><pre>{{incident.verification|pretty}}</pre></details>
+{% endif %}
 {% if session.role != 'viewer' and incident.state in ['OPEN','REOPENED','HYPOTHESIS_READY','PATCH_PROPOSED','VERIFIED_CANDIDATE','REJECTED'] %}<form class="row" method="post" action="/incidents/{{incident.id}}/investigate"><input type="hidden" name="csrf" value="{{session.csrf}}">
 <button name="task" value="diagnose">Investigate with Ollama</button><button class="secondary" name="task" value="propose">Generate patch</button>{% if proposal %}<button class="secondary" name="task" value="verify">Run isolated tests</button>{% endif %}</form>{% endif %}</section>
 <section class="panel"><h2>Recovery</h2>

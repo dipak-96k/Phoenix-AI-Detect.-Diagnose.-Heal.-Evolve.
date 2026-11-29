@@ -14,7 +14,7 @@ The owner selected Apache License 2.0 and authorized one FastAPI payment service
 | --- | --- | --- |
 | Setup, demo and monitoring | Apache license, local-only service, bounded fault lab, SQLite, JSON logs, Prometheus exposition, native polling and incident dashboard. A real Windows run reproduced the null-discount defect and opened one incident. | Check standalone Prometheus scrape status if running Prometheus separately. |
 | ML and investigation | The dashboard saved a real local 1.5B diagnosis and four LangGraph checkpoints. Both the 1.5B and 3B models completed the CPU benchmark on the same recorded incident. | Collect and label representative windows for the optional Isolation Forest evaluation. Assess diagnosis quality on additional incidents. |
-| Patch and recovery | An isolated demo Git repository, reviewable pricing diff, Docker verification runner, explicit Approve and Reject, expiry, replay protection, audit trail and sustained health checks. Native restart controls only the owned payment process. Rollback selects a known-good demo Git revision. | Run the real model and Docker sandbox together and have the owner review the verified candidate and approve a live recovery. |
+| Patch and recovery | The 1.5B model's proposed payment fix passed the Phase 5 Docker regression check on this laptop. The incident stores the exact diff and sandbox evidence. Recovery supports explicit Approve and Reject, expiry, replay protection, audit and sustained health checks. | Owner review of the candidate and the Phase 6 approval and recovery demonstration. |
 | Dashboard and release | Role-based local sign-in, incident evidence, review controls, audit, postmortem JSON and benchmark CSV. README includes startup and test commands. | Complete the owner walkthrough across four scenarios, retain release measurements, and decide when to publish. |
 
 The dates below are the original estimates for planning. The repository and tests are the record of implemented work.
@@ -84,6 +84,16 @@ Keep 1.5B as the laptop default. Four controlled requests checked the explanatio
 
 ### Phase 5 · Verify a proposed patch · Days 46–60 · P-028–034
 
+**Acceptance run, 29 November 2026.** Incident `3d52a1bd` reached `VERIFIED_CANDIDATE`. The local 1.5B model proposed treating a null discount as zero. At the recorded demo revision `969ed127`, each version ran the same three tests using the same local Python image. [Recorded diff, image, hashes and test results](phase-5-patch-verification.json)
+
+| Input for a 250-cent payment | Original rule | Proposed rule |
+| --- | --- | --- |
+| Discount of 0 cents | Passed · 250 cents | Passed · 250 cents |
+| Discount of 40 cents | Passed · 210 cents | Passed · 210 cents |
+| Explicit null discount | Failed | Passed · 250 cents |
+
+The isolated investigation job took 9.24 seconds from request to audited result. Two offline containers in the dedicated `PhoenixDocker` WSL2 guest each verified their runtime restrictions before loading the rule. The worker used the saved proposal and incident while the dashboard and payment service were offline. The audit recorded zero recovery executions. The previous rollback request had expired. Owner review and any decision to promote the patch are pending.
+
 - **Build with Codex.** Start a disposable Git worktree at the exact failing commit. Reproduce an ordinary application defect, such as a missing optional discount. Record the failing regression test. Ask Ollama for a small diff, enforce path and size limits, and run the regression, existing suite, lint and security checks using the configured test commands.
 - **Your part.** Make the container engine available. Review the diff, changed files and before/after test evidence. Decide whether you would accept the fix for review.
 - **Done when** the same regression fails before and passes after the patch, the other checks pass, and the primary checkout is untouched. Save the base commit, diff hash and test outputs. Generated tests run without network or secrets in a non-root sandbox with CPU, RAM and time limits. A working container or equivalently restricted runner is required to pass this gate. Covers FR-015–019 and AT-03.
@@ -114,7 +124,7 @@ Keep 1.5B as the laptop default. Four controlled requests checked the explanatio
 | Before using Linux containers | Set up a WSL2 Linux distribution if using this route. For Ubuntu, run `wsl --install -d Ubuntu` in an administrator terminal, restart if prompted, then complete the Linux username and password setup. | `wsl --list --verbose` lists the chosen distribution at version 2. [Microsoft WSL setup](https://learn.microsoft.com/en-us/windows/wsl/install) |
 | By Phase 2 | Allow the local Prometheus binary or container download. Codex can prepare its settings, dependencies and startup scripts. | The demo scrape target reports `UP` and its request count changes after a payment. [Prometheus setup](https://prometheus.io/docs/prometheus/latest/getting_started/) |
 | By Phase 4 | Allow Ollama and the chosen local model to download. Once Ollama is running, use `ollama run qwen2.5-coder:1.5b` for the first interactive check. Choose a model after timing the same incident on this machine. | A model is listed locally, returns a valid response, and the recorded run includes peak RAM and elapsed time. |
-| By Phase 5 | Install or enable a Linux container engine and approve its OS prompts. Docker Desktop with WSL2 is one option. | `docker version` shows both client and server, and the restricted test runner passes its isolation checks. [Docker on Windows](https://docs.docker.com/desktop/setup/install/windows-install/) |
+| By Phase 5 | Completed on the development laptop using Docker Engine in the project-specific `PhoenixDocker` WSL2 guest. On a new machine, enable a local Linux container engine and prefetch the test image. | `wsl -d PhoenixDocker --cd / --exec docker version` shows the client and server on this laptop. Both test containers passed their isolation checks. |
 | During development | Review detector thresholds, optional ML, model choice, data retention and permitted paths and actions. Review the patch evidence and personally approve or reject recovery in the demo. | The backlog records the decisions. The action audit records each approval, expiry, target and outcome. |
 | Before public release | Review redacted screenshots and reports, approve publication, and confirm the setup works from the written instructions. | Release evidence includes a reproducible run, four scenario records, benchmark export and the approved tag and walkthrough. |
 

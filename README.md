@@ -55,7 +55,18 @@ To measure inference on your own PC, install the `benchmark` extra and run `pyth
 
 The [Windows benchmark](docs/phase-4-cpu-benchmark.json) recorded 15.56 seconds and 1,179 MiB peak Ollama memory with the default 1.5B model. The 3B model used 2,100 MiB and proposed a cause that the demo contradicted. Phoenix validates that citations exist and keeps model diagnoses labeled as unverified.
 
-For a missing-discount incident, choose **Generate patch** and inspect the diff. To verify it, provide a local Linux container engine with a Docker-compatible CLI, prefetch `docker pull python:3.13-alpine`, and select **Run isolated tests**. Phoenix checks the allowed file and replacement, opens a disposable Git worktree at the incident revision and runs the same three pricing tests on the original and proposed code. The baseline must fail the null-discount regression and the candidate must pass all three. The test container uses its local image ID, no network or host mounts, a read-only filesystem, a non-root user, and CPU, memory, process and time limits. A missing model, missing sandbox, invalid output or failed check leaves the candidate unverified.
+For a missing-discount incident, choose **Generate patch** and inspect the diff. For **Run isolated tests**, fetch the test image once using the command for your setup.
+
+| Local engine | Image setup |
+| --- | --- |
+| Docker CLI on Windows with a local Linux container engine, or Docker on Linux | `docker pull python:3.13-alpine` |
+| Windows with no native Docker CLI and Docker Engine installed in the WSL2 distribution named `PhoenixDocker` | `wsl -d PhoenixDocker --cd / --exec docker pull python:3.13-alpine` |
+
+Phoenix uses the local engine socket. It opens a disposable Git worktree at the incident revision, checks the permitted one-file change with Git, and tests both versions using the same local image ID. The original rule must fail only the null-discount case. The candidate must pass it and both existing pricing cases.
+
+Each test runs as UID 65534 with a read-only root, cleared environment, no network access, no host directory mounts and a 25-second timeout. The test program checks those process and network restrictions and the effective limits of 128 MiB RAM, half a CPU and 32 processes before loading the pricing rule. The dashboard records the results and hashes. If a repeat verification fails, the prior result stays in the audit trail and the candidate requires a successful run before it becomes eligible for approval again.
+
+The first verified patch fixed a null discount in a simulated 250-cent payment. The original rule passed two of three tests. The proposed rule passed all three. [Recorded Phase 5 verification](docs/phase-5-patch-verification.json)
 
 **Approved code changes in this version** promote only the verified fix for the demo pricing rule. The reviewable artifact includes its diff, hash, base revision and test results. Rollback selects a known-good demo Git release. The supported configuration change is the simulated transaction limit (100 to 100,000 cents). All four operations use the same dashboard approval policy. The controller validates the owned child, target, incident and exact payload immediately before execution. It consumes the decision before running the operation and escalates interrupted executions. It cannot accept a shell command, arbitrary path, external URL or release from the model.
 

@@ -1,0 +1,84 @@
+{
+  "incident": "3d52a1bd9bec4cf88994a38279000a7f",
+  "target": "demo-payment",
+  "status": "VERIFIED_CANDIDATE",
+  "model": "qwen2.5-coder:1.5b",
+  "verified_at_utc": "2026-11-29T04:01:45+00:00",
+  "execution_mode": "Offline investigation worker, Docker Engine in PhoenixDocker on WSL2",
+  "active_revision_before": "969ed12753425b8b3661be33bb0f12df2f34c1c2",
+  "active_revision_after": "969ed12753425b8b3661be33bb0f12df2f34c1c2",
+  "verification": {
+    "base": "969ed12753425b8b3661be33bb0f12df2f34c1c2",
+    "diff": "--- a/payment_rule.py\n+++ b/payment_rule.py\n@@ -1,2 +1,2 @@\n def payable(cents, discount):\n-    return cents - discount\n+    return cents - (discount or 0)\n",
+    "diff_hash": "da1e2bb001f94a2a807f17e3b7c55a8c92c0f36a7ebccf8f3f9a00d340e1ac97",
+    "source_hash": "6a3aa5dd3f180c496e14ab64bfb0814e1bd1b051fa3ba7964e05ba15c1a9e052",
+    "before": {
+      "exit_code": 1,
+      "tests": 3,
+      "failures": [
+        "__main__.PricingTests.test_missing"
+      ],
+      "isolation": {
+        "non_root": true,
+        "capabilities_dropped": true,
+        "no_new_privileges": true,
+        "read_only_root": true,
+        "network_disabled": true,
+        "environment_cleared": true,
+        "memory_bounded": true,
+        "cpu_bounded": true,
+        "processes_bounded": true
+      }
+    },
+    "after": {
+      "exit_code": 0,
+      "tests": 3,
+      "failures": [],
+      "isolation": {
+        "non_root": true,
+        "capabilities_dropped": true,
+        "no_new_privileges": true,
+        "read_only_root": true,
+        "network_disabled": true,
+        "environment_cleared": true,
+        "memory_bounded": true,
+        "cpu_bounded": true,
+        "processes_bounded": true
+      }
+    },
+    "image": "sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e",
+    "checks": {
+      "allowed_file": "payment_rule.py",
+      "matches_reviewed_source": true,
+      "git_diff_check": true
+    },
+    "limits": {
+      "memory_mib": 128,
+      "cpus": 0.5,
+      "processes": 32,
+      "timeout_seconds": 25
+    },
+    "at": 1795924905.016635
+  },
+  "audit": [
+    {
+      "event": "patch_proposed",
+      "at": 1795892453.2034853
+    },
+    {
+      "event": "verification_requested",
+      "at": 1795924895.7798464
+    },
+    {
+      "event": "candidate_verified",
+      "at": 1795924905.0190136
+    }
+  ],
+  "recovery_actions": [
+    {
+      "operation": "rollback",
+      "status": "EXPIRED"
+    }
+  ],
+  "recovery_executions": 0
+}
