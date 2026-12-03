@@ -1,2 +1,4 @@
 <div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Actor</th><th>Event</th><th>Details</th></tr></thead><tbody>
-{% for e in events %}<tr><td>{{e.at|stamp}}</td><td>{{e.actor}}</td><td>{{e.event|replace('_',' ')}}</td><td class="wrap">{{e.detail}}</td></tr>{% else %}<tr><td colspan="4">No audit events recorded.</td></tr>{% endfor %}</tbody></table></div>
+{% for e in events %}<tr><td>{{e.at|stamp}}</td><td>{{e.actor}}</td><td>{{e.event|replace('_',' ')}}</td><td class="wrap">
+{% set summary = observation_summary(e) if observation_summary is defined else none %}
+{% if summary %}<details><summary>{{summary}}</summary>{{e.detail}}</details>{% else %}{{e.detail}}{% endif %}</td></tr>{% else %}<tr><td colspan="4">No audit events recorded.</td></tr>{% endfor %}</tbody></table></div>

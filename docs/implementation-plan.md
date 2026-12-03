@@ -15,7 +15,7 @@ The owner selected Apache License 2.0 and authorized one FastAPI payment service
 | Setup, demo and monitoring | Apache license, local-only service, bounded fault lab, SQLite, JSON logs, Prometheus exposition, native polling and incident dashboard. A real Windows run reproduced the null-discount defect and opened one incident. | Check standalone Prometheus scrape status if running Prometheus separately. |
 | ML and investigation | The dashboard saved a real local 1.5B diagnosis and four LangGraph checkpoints. Both the 1.5B and 3B models completed the CPU benchmark on the same recorded incident. | Collect and label representative windows for the optional Isolation Forest evaluation. Assess diagnosis quality on additional incidents. |
 | Patch and recovery | The local model's proposed fix passed the Phase 5 Docker check. Phase 6 exercises cover rejection, expiry, duplicate approval, sustained recovery and escalation using disposable data. | Owner review of the verified candidate and a live dashboard decision on the named demo. The live restart demonstration remains open. |
-| Dashboard and release | Role-based local sign-in, incident evidence, review controls, audit, postmortem JSON and benchmark CSV. README includes startup and test commands. | Complete the owner walkthrough across four scenarios, retain release measurements, and decide when to publish. |
+| Dashboard and release | Live overview, linked evidence, patch and approval review, incident timeline, plain-text and JSON exports. All four Phase 7 scenarios have disposable rehearsal evidence. | Owner walkthrough on the named demo, release measurements and publication decision. |
 
 The dates below are the original estimates for planning. The repository and tests are the record of implemented work.
 
@@ -111,6 +111,19 @@ The controller allows the first execution and one separately approved retry per 
 - **Done when** denied, expired, altered or unknown-target requests cause zero executions, and repeating an approved request executes at most once. Resolve only after health and error rates recover for the observation window. Failed recovery exhausts bounded retries, escalates and retains evidence. Covers FR-020–026 and AT-04–05.
 
 ### Phase 7 · Build the dashboard and rehearse the demo · Days 71–80 · P-041–046
+
+**Automated rehearsal, 3 December 2026.** The dashboard and payment API used disposable SQLite databases and Git histories. The monitoring clock advanced in five-second steps. The restart case replaced the in-process payment app and exercised the same identity, approval and health checks as the native supervisor. The patch case called local Ollama and used the restricted Docker runner. [Recorded scenario results](phase-7/scenarios.json)
+
+| Scenario | Observed result |
+| --- | --- |
+| Forced payment errors | One payment incident opened with a log citing `DEMO_FORCED_ERROR`. |
+| Paused metrics | Freshness became `UNKNOWN` and the last successful scrape stayed visible. |
+| Unhealthy service | The test approver rejected one request and approved a new restart. One execution produced three healthy intervals and the incident resolved. |
+| Missing discount | The evidence linked the error log and pricing rule. The original passed two of three tests and the local model’s candidate passed all three in Docker. The incident reached `VERIFIED_CANDIDATE` with zero recovery executions. |
+
+The earlier owner restart request on incident `67e6cc94` expired with zero executions. The owner's live approval walkthrough remains open.
+
+The recorded browser session shows the overview update after a fault, both dashboard decisions, the viewer’s resolved incident timeline and the postmortem download. [Walkthrough video](phase-7/restart-walkthrough.webm) · [Sample postmortem](phase-7/sample-postmortem.txt)
 
 - **Build with Codex.** Display application health and freshness, incident list and timeline, cited evidence, hypotheses, patch diff, test results, approval decisions and recovery status. Add a downloadable postmortem that distinguishes observed facts from unverified explanations.
 - **Your part.** Walk through four controlled scenarios on the designated demo only. Try a forced payment error spike (one incident), paused demo metrics (freshness becomes unknown), an unhealthy service (approved restart and observed recovery), and a missing-discount bug (verified patch). In the rehearsal, show one rejected action and one sustained recovery. Capture the walkthrough and screenshots.

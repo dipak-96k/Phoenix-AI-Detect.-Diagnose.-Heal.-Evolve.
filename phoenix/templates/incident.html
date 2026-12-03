@@ -1,12 +1,27 @@
 {% extends "base.html" %}{% block title %}Incident {{incident.id[:8]}}{% endblock %}{% block content %}
-<a href="/">← Overview</a><div class="heading"><div><p class="eyebrow">Incident {{incident.id[:8]}}</p><h1>{{incident.kind|replace('_',' ')|capitalize}}</h1></div><a class="button secondary" href="/api/reports/{{incident.id}}">Export report</a></div>
+<a href="/">← Overview</a><div class="heading"><div><p class="eyebrow">Incident {{incident.id[:8]}}</p><h1>{{incident.kind|replace('_',' ')|capitalize}}</h1></div>
+<div class="row">{% if evidence is defined %}<a class="button" href="/incidents/{{incident.id}}/postmortem.txt">Download postmortem</a>{% endif %}<a class="button secondary" href="/api/reports/{{incident.id}}">Export JSON</a></div></div>
 <p class="summary"><strong>{{incident.state|replace('_',' ')}}</strong> · {{incident.severity}} severity · {{target}} · {{incident.opened|stamp}}</p>
-<section class="panel"><h2>Evidence</h2><pre>{{incident.evidence|pretty}}</pre>
+<nav class="incident-nav" aria-label="Incident sections"><a href="#evidence">Evidence</a><a href="#recovery">Recovery</a><a href="#timeline">Timeline</a></nav>
+<section class="panel" id="evidence"><h2>Observed evidence</h2>
+{% if evidence is defined %}
+{% for item in evidence %}<article class="evidence-item" id="evidence-{{item.id}}">
+<div class="sectionhead"><strong>{{item.id}}</strong>{% if item.at is number %}<small>{{item.at|stamp}}</small>{% endif %}</div>
+{% if item.file %}<p><code>{{item.file}}</code> at revision <code>{{item.revision[:12]}}</code></p><pre>{{item.source}}</pre>
+{% elif item.code %}<p>Payment log recorded <code>{{item.code}}</code>.</p>
+{% elif item.kind %}<p>{{item.kind|replace('_',' ')|capitalize}} ·
+{% if item.requests is number and item.errors is number %}{{item.requests|int}} cumulative requests · {{item.errors|int}} cumulative server errors{% else %}Payment counters unavailable{% endif %}</p>
+{% else %}<pre>{{item|tojson(indent=2)}}</pre>{% endif %}</article>
+{% else %}<p>No evidence was captured for this incident.</p>{% endfor %}
+{% else %}<pre>{{incident.evidence|pretty}}</pre>{% endif %}
 {% if rule_hypothesis %}<h3>Rule-based hypothesis · unverified</h3>
 <p>{{rule_hypothesis.cause}} {{rule_hypothesis.uncertainty}}</p>
-<p><strong>Evidence</strong> {{rule_hypothesis.evidence_refs|join(' · ')}}</p>
+<p><strong>Evidence</strong> {% for ref in rule_hypothesis.evidence_refs %}<a href="#evidence-{{ref}}">{{ref}}</a> {% endfor %}</p>
 <p><strong>Suggested test</strong> {{rule_hypothesis.recommended_test}}</p>{% endif %}
-{% if incident.diagnosis %}<h3>Unverified hypothesis</h3><pre>{{incident.diagnosis|pretty}}</pre>{% endif %}
+{% if diagnosis %}<h3>Model hypothesis · unverified</h3><p>{{diagnosis.cause}}</p><p>{{diagnosis.uncertainty}}</p>
+<p><strong>Evidence</strong> {% for ref in diagnosis.evidence_refs %}<a href="#evidence-{{ref}}">{{ref}}</a> {% endfor %}</p>
+<p><strong>Suggested test</strong> {{diagnosis.recommended_test}}</p>
+{% elif incident.diagnosis %}<h3>Unverified hypothesis</h3><pre>{{incident.diagnosis|pretty}}</pre>{% endif %}
 {% if proposal %}<h3>Proposed payment rule change</h3><pre>{{proposal.diff}}</pre>{% endif %}
 {% if verification %}
 <h3>Isolated test results</h3>
@@ -20,7 +35,7 @@
 {% endif %}
 {% if session.role != 'viewer' and incident.state in ['OPEN','REOPENED','HYPOTHESIS_READY','PATCH_PROPOSED','VERIFIED_CANDIDATE','REJECTED'] %}<form class="row" method="post" action="/incidents/{{incident.id}}/investigate"><input type="hidden" name="csrf" value="{{session.csrf}}">
 <button name="task" value="diagnose">Investigate with Ollama</button><button class="secondary" name="task" value="propose">Generate patch</button>{% if proposal %}<button class="secondary" name="task" value="verify">Run isolated tests</button>{% endif %}</form>{% endif %}</section>
-<section class="panel"><h2>Recovery</h2>
+<section class="panel" id="recovery"><h2>Recovery</h2>
 <p>This incident episode has used {{recovery_budget.used}} of {{recovery_budget.limit}} recovery attempts.</p>
 {% if incident.state=='VERIFYING_HEALTH' %}<p>{{incident.good}} of 3 consecutive traffic intervals are healthy. <a href="/incidents/{{incident.id}}">Refresh results</a></p>{% endif %}
 {% if incident.state=='ESCALATED' and recovery_budget.used >= recovery_budget.limit %}<p>Recovery attempts are exhausted. Review the observations in the incident timeline.</p>{% endif %}
@@ -32,5 +47,5 @@
 {% for a in actions %}<article><h3>{{a.operation|replace('_',' ')|capitalize}} · {{a.status}}</h3><p>Target {{a.target}} · Expires {{a.expires|stamp}}</p><pre>{{a.payload|pretty}}</pre>
 {% if a.status=='PENDING' and session.role=='approver' %}<form method="post" class="row" action="/actions/{{a.id}}/reject"><input type="hidden" name="csrf" value="{{session.csrf}}"><input type="hidden" name="fingerprint" value="{{a.fingerprint}}">
 <button class="secondary">Reject</button><button formaction="/actions/{{a.id}}/approve">Approve and execute</button></form>{% endif %}</article>{% else %}<p>No recovery has been proposed.</p>{% endfor %}</section>
-<section class="panel"><h2>Incident timeline</h2>{% include "events.html" %}</section>
+<section class="panel" id="timeline"><h2>Incident timeline</h2>{% include "events.html" %}</section>
 {% endblock %}

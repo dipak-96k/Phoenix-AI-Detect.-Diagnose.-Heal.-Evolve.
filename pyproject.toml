@@ -30,7 +30,7 @@ phoenix = "phoenix.__main__:main"
 include = ["phoenix*"]
 
 [tool.setuptools.package-data]
-phoenix = ["templates/*.html", "static/*.css", "static/*.js", "rules/*.py"]
+phoenix = ["templates/*.html", "templates/*.txt", "static/*.css", "static/*.js", "rules/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

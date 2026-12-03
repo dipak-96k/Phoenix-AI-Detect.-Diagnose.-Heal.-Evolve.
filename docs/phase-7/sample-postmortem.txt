@@ -1,0 +1,51 @@
+Phoenix AI incident postmortem
+6c3b99def9c7429ebeee75da2e257c88 · demo-payment
+
+Health failure · HIGH severity · RESOLVED
+Opened 2026-12-03T09:22:11+00:00
+Resolved 2026-12-03T09:22:31+00:00
+Incident revision 317ae1e890eb0e3e900c7b3f4784a349dd79d619
+
+Observed evidence and impact
+----------------------------
+metric:1 · 2026-12-03T09:22:11+00:00
+Signal health_failure. Health probe unhealthy.
+Instance counters at detection were 0 requests and 0 server errors.
+git:317ae1e890eb · 2026-12-03T09:22:11+00:00
+File payment_rule.py at 317ae1e890eb0e3e900c7b3f4784a349dd79d619
+def payable(cents, discount):
+    return cents - discount
+
+
+Unverified explanations
+-----------------------
+No hypothesis recorded.
+
+Patch review
+------------
+No patch proposed.
+No isolated verification recorded.
+
+Recovery decisions
+------------------
+2026-12-03T09:22:11+00:00 · restart · demo-payment · REJECTED
+Request 582ce052b0b34c84bce7f2fab7c82f77 · expires 2026-12-03T09:27:11+00:00 · decided by local-approver
+Requested parameters · {"endpoint": "http://127.0.0.1:8001", "revision": "317ae1e890eb0e3e900c7b3f4784a349dd79d619"}
+2026-12-03T09:22:11+00:00 · restart · demo-payment · SUCCEEDED
+Request 1d1ddca6ffea46b197473c236398db40 · expires 2026-12-03T09:27:11+00:00 · decided by local-approver
+Requested parameters · {"endpoint": "http://127.0.0.1:8001", "revision": "317ae1e890eb0e3e900c7b3f4784a349dd79d619"}
+
+Timeline (UTC)
+--------------
+2026-12-03T09:22:11+00:00 · detector · incident_opened · health_failure
+2026-12-03T09:22:11+00:00 · local-approver · action_proposed · {"endpoint": "http://127.0.0.1:8001", "revision": "317ae1e890eb0e3e900c7b3f4784a349dd79d619"}
+2026-12-03T09:22:11+00:00 · local-approver · rejected · v2-e8fc69c30afa3047ca6ce02004f50cbd210889275d795ab56cce5b3f302c86de
+2026-12-03T09:22:11+00:00 · local-approver · action_proposed · {"endpoint": "http://127.0.0.1:8001", "revision": "317ae1e890eb0e3e900c7b3f4784a349dd79d619"}
+2026-12-03T09:22:11+00:00 · local-approver · approved · v2-4c5519310685679438586cf5bab06d78080b65d8deefd8803192eb08443ff39f
+2026-12-03T09:22:11+00:00 · controller · execution_started · restart
+2026-12-03T09:22:11+00:00 · controller · execution_completed · {"instance": "285093875835128683c51f98", "revision": "317ae1e890eb0e3e900c7b3f4784a349dd79d619", "limit_cents": null}
+2026-12-03T09:22:16+00:00 · worker · health_observation · {"canary_passed": true, "healthy": false, "same_instance": false, "same_revision": true, "timely": true, "requests": 1.0, "errors": 0.0, "healthy_intervals": 0, "elapsed_seconds": 5.0}
+2026-12-03T09:22:21+00:00 · worker · health_observation · {"canary_passed": true, "healthy": true, "same_instance": true, "same_revision": true, "timely": true, "requests": 1.0, "errors": 0.0, "healthy_intervals": 1, "elapsed_seconds": 10.0}
+2026-12-03T09:22:26+00:00 · worker · health_observation · {"canary_passed": true, "healthy": true, "same_instance": true, "same_revision": true, "timely": true, "requests": 1.0, "errors": 0.0, "healthy_intervals": 2, "elapsed_seconds": 15.0}
+2026-12-03T09:22:31+00:00 · worker · health_observation · {"canary_passed": true, "healthy": true, "same_instance": true, "same_revision": true, "timely": true, "requests": 1.0, "errors": 0.0, "healthy_intervals": 3, "elapsed_seconds": 20.0}
+2026-12-03T09:22:31+00:00 · worker · recovery_verified · Three consecutive healthy traffic intervals

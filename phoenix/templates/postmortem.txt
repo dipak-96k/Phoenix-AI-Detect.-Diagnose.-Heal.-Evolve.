@@ -1,0 +1,56 @@
+Phoenix AI incident postmortem
+{{ incident }} · {{ target }}
+
+{{ signal|replace('_', ' ')|capitalize }} · {{ severity }} severity · {{ status }}
+Opened {{ opened|stamp }}
+{% if resolved is not none %}Resolved {{ resolved|stamp }}{% else %}Resolution has not been recorded.{% endif %}
+Incident revision {{ revision or 'unavailable' }}
+
+Observed evidence and impact
+----------------------------
+{% for item in observed -%}
+{{ item.id }}{% if item.at is number %} · {{ item.at|stamp }}{% endif %}
+{% if item.file -%}
+File {{ item.file }} at {{ item.revision }}
+{{ item.source }}
+{% elif item.code -%}
+Recorded payment error {{ item.code }}
+{% elif item.kind -%}
+Signal {{ item.kind }}. Health probe {{ {1:'healthy', 0:'unhealthy'}.get(item.health, 'unknown') }}.
+{% if item.requests is number and item.errors is number %}Instance counters at detection were {{ item.requests|int }} requests and {{ item.errors|int }} server errors.{% else %}Payment counters were unavailable at detection.{% endif %}
+{% else -%}
+{{ item|tojson }}
+{% endif -%}
+{% else %}No observed evidence recorded.
+{% endfor %}
+Unverified explanations
+-----------------------
+{% for label, hypothesis in [('Rule-based', unverified_rule_hypothesis), ('Local model', unverified_hypothesis)] if hypothesis -%}
+{{ label }} · {{ hypothesis.cause }}
+Uncertainty · {{ hypothesis.uncertainty }}
+Evidence · {{ hypothesis.evidence_refs|join(', ') }}
+Suggested test · {{ hypothesis.recommended_test }}
+{% else %}No hypothesis recorded.
+{% endfor %}
+Patch review
+------------
+{% if proposed_patch %}Proposed by {{ proposed_patch.model }} against {{ proposed_patch.base }}
+{{ proposed_patch.diff }}{% else %}No patch proposed.{% endif %}
+{% if patch_test_evidence %}Isolated tests · original {{ patch_test_evidence.before.tests - patch_test_evidence.before.failures|length }}/{{ patch_test_evidence.before.tests }} passed · proposed {{ patch_test_evidence.after.tests - patch_test_evidence.after.failures|length }}/{{ patch_test_evidence.after.tests }} passed.
+Diff SHA-256 · {{ patch_test_evidence.diff_hash }}
+{% else %}No isolated verification recorded.
+{% endif %}
+Recovery decisions
+------------------
+{% for action in actions|reverse -%}
+{{ action.created|stamp }} · {{ action.operation }} · {{ action.target }} · {{ action.status }}
+Request {{ action.id }} · expires {{ action.expires|stamp }}{% if action.decided_by %} · decided by {{ action.decided_by }}{% endif %}
+Requested parameters · {{ action.payload }}
+{% else %}No recovery request recorded.
+{% endfor %}
+Timeline (UTC)
+--------------
+{% for event in timeline -%}
+{{ event.at|stamp }} · {{ event.actor }} · {{ event.event }}{% if event.detail %} · {{ event.detail }}{% endif %}
+{% else %}No audit events recorded.
+{% endfor %}

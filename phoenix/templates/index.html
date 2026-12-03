@@ -1,10 +1,13 @@
-{% extends "base.html" %}{% block content %}
-<div class="heading"><div><p class="eyebrow">Local workspace</p><h1>Incident overview</h1></div><a class="button secondary" href="/">Refresh</a></div>
-<div class="stats">
-<section><h2>Payment service</h2><strong class="status {{health|lower}}">{{health}}</strong><small>{{base}}</small></section>
+{% extends "base.html" %}{% block scripts %}{% if poll_seconds is defined %}<script defer src="/static/overview.js"></script>{% endif %}{% endblock %}{% block content %}
+<div class="heading"><div><p class="eyebrow">{{target}} · Local demo</p><h1>Incident overview</h1></div>
+<a class="button secondary" href="{{'/?state=' ~ selected_state|urlencode if selected_state else '/'}}">Refresh</a></div>
+<p id="refresh-feedback" role="status" hidden></p>
+<div class="stats{% if freshness is defined %} overview-stats{% endif %}" id="overview-stats" data-poll-seconds="{{poll_seconds}}">
+<section><h2>Payment service</h2><strong data-service-status class="status {{health|lower}}">{{health}}</strong><small>{{base}}</small></section>
+{% if freshness is defined %}<section><h2>Telemetry</h2><strong data-freshness class="status {{'healthy' if freshness=='FRESH' else 'unknown'}}">{{freshness}}</strong><small>Last successful scrape<br>{{last_scrape|stamp if last_scrape is not none else 'None recorded'}}</small></section>{% endif %}
 <section><h2>Open incidents</h2><strong>{{counts.active or 0}}</strong><small>{{counts.total}} recorded in total</small></section>
 <section><h2>Awaiting approval</h2><strong>{{counts.pending or 0}}</strong><small>Human recovery decisions</small></section></div>
-<section class="panel"><div class="sectionhead"><h2>Incidents</h2>{% if sample %}<small>Last sample {{sample.at|stamp}}</small>{% endif %}</div>
+<section class="panel" id="incident-list"><div class="sectionhead"><h2>Incidents</h2>{% if sample %}<small>Last poll {{sample.at|stamp}}</small>{% endif %}</div>
 {% if states %}<form class="row" method="get" action="/"><label for="state">Incident state</label><select id="state" name="state"><option value="">All states</option>{% for s in states %}<option value="{{s}}" {% if s == selected_state %}selected{% endif %}>{{s|replace('_',' ')}}</option>{% endfor %}</select><button class="secondary">Filter</button></form>{% endif %}
 {% if incidents %}<div class="scroll"><table><thead><tr><th>Incident</th><th>Signal</th><th>Severity</th><th>State</th><th>Opened (UTC)</th></tr></thead><tbody>
 {% for r in incidents %}<tr><td><a href="/incidents/{{r.id}}">{{r.id[:8]}}</a></td><td>{{r.kind|replace('_',' ')}}</td><td>{{r.severity}}</td><td>{{r.state|replace('_',' ')}}</td><td>{{r.opened|stamp}}</td></tr>{% endfor %}

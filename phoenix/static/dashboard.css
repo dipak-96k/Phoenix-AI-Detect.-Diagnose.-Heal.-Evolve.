@@ -41,4 +41,15 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: lef
 th { color: #40574a; font-weight: 600 } th, td { padding: 11px 10px; vertical-align: top; border-bottom: 1px solid #dce2dc }
 pre { overflow: auto; padding: 14px; background: #f0f4f0; border-radius: 5px; font: 13px/1.5 Consolas, monospace }
 .wrap { overflow-wrap: anywhere; max-width: 35ch } article { border-top: 1px solid #d7ded6; margin-top: 16px; padding-top: 16px }
+.overview-stats { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.overview-stats small { overflow-wrap: anywhere }
+.incident-nav { border-block: 1px solid #cbd4cb; padding-block: 12px; gap: 24px }
+.incident-nav a { font-weight: 600 }
+.evidence-item { overflow-wrap: anywhere }
+.evidence-item:first-of-type { border: 0; padding-top: 0 }
+.evidence-item p { margin-block: 5px 12px }
+.panel details { margin-block: 12px }
+summary { cursor: pointer }
+#refresh-feedback { padding: 10px 14px; background: #fff0cb; color: #634508 }
+@media (min-width:651px) and (max-width:900px) { .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @media(max-width: 650px) { nav { gap: 10px }.bar { gap: 10px }.brand { margin-right: 0 }.stats { grid-template-columns: 1fr }.stats section { border-right: 0; border-bottom: 1px solid #d7ded6 }.panel { padding: 16px } main { padding-top: 25px } }

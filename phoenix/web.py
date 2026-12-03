@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.concurrency import run_in_threadpool
@@ -34,6 +34,18 @@ from .investigation import pricing_hypothesis
 from .target import Target, TargetUnavailable
 
 
+def observation_summary(event):
+    if event["event"] == "health_observation":
+        try:
+            data = json.loads(event["detail"])
+        except (ValueError, TypeError):
+            return None
+        if isinstance(data, dict) and "healthy_intervals" in data:
+            payment = "passed" if data.get("canary_passed") else "failed"
+            return f"{data['healthy_intervals']} of 3 healthy intervals · test payment {payment}"
+    return None
+
+
 def create_app(home, target=None, *, background=True):
     target = target or Target(home)
     engine = Engine(home, target)
@@ -42,6 +54,7 @@ def create_app(home, target=None, *, background=True):
         loader=FileSystemLoader(ROOT / "templates"), autoescape=select_autoescape()
     )
     templates.filters["stamp"] = stamp
+    templates.globals["observation_summary"] = observation_summary
     templates.filters["pretty"] = lambda s: json.dumps(json.loads(s), indent=2, ensure_ascii=False)
 
     @asynccontextmanager
@@ -143,7 +156,7 @@ def create_app(home, target=None, *, background=True):
                 "Cache-Control": "no-store",
                 "X-Frame-Options": "DENY",
                 "X-Content-Type-Options": "nosniff",
-                "Referrer-Policy": "no-referrer",
+                "Referrer-Policy": "same-origin",
                 "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; "
                 "object-src 'none'; base-uri 'none'; form-action 'self'",
             }
@@ -218,7 +231,11 @@ def create_app(home, target=None, *, background=True):
 
     def snapshot(state=""):
         with database(home.db) as db:
+            db.execute("BEGIN")
             s = db.execute("SELECT * FROM samples ORDER BY at DESC LIMIT 1").fetchone()
+            last_scrape = db.execute(
+                "SELECT max(at) FROM samples WHERE requests IS NOT NULL"
+            ).fetchone()[0]
             states = [
                 r[0] for r in db.execute("SELECT DISTINCT state FROM incidents ORDER BY state")
             ]
@@ -230,14 +247,16 @@ def create_app(home, target=None, *, background=True):
                 "SELECT count(*) AS total, sum(state='AWAITING_APPROVAL') AS pending,"
                 "sum(state NOT IN ('RESOLVED','ESCALATED')) AS active FROM incidents"
             ).fetchone()
-        status = (
-            "UNKNOWN"
-            if not s or s["requests"] is None or time.time() - s["at"] > 2.5 * POLL
-            else ("HEALTHY" if s["health"] else "UNHEALTHY")
+        fresh = (
+            s is not None and s["requests"] is not None and 0 <= time.time() - s["at"] <= 2.5 * POLL
         )
+        status = ("HEALTHY" if s["health"] else "UNHEALTHY") if fresh else "UNKNOWN"
         return dict(
             sample=dict(s) if s else None,
             health=status,
+            freshness="FRESH" if fresh else "UNKNOWN",
+            last_scrape=last_scrape,
+            poll_seconds=POLL,
             incidents=[present_incident(r) for r in rows],
             states=states,
             selected_state=state,
@@ -246,11 +265,12 @@ def create_app(home, target=None, *, background=True):
 
     def detail(iid):
         with database(home.db) as db:
+            db.execute("BEGIN")
             r = db.execute("SELECT * FROM incidents WHERE id=?", (iid,)).fetchone()
             if not r:
                 raise HTTPException(404, "Incident not found")
             actions = db.execute(
-                "SELECT * FROM actions WHERE incident=? ORDER BY created DESC", (iid,)
+                "SELECT * FROM actions WHERE incident=? ORDER BY created DESC,rowid DESC", (iid,)
             ).fetchall()
             events = db.execute(
                 "SELECT * FROM audit WHERE incident=? ORDER BY seq", (iid,)
@@ -259,7 +279,8 @@ def create_app(home, target=None, *, background=True):
                 "SELECT * FROM proposals WHERE incident=? AND base=?", (iid, r["revision"])
             ).fetchone()
             attempts = recovery_attempts(db, iid)
-        rule_hypothesis = pricing_hypothesis(json.loads(r["evidence"]))
+        observed = json.loads(r["evidence"])
+        rule_hypothesis = pricing_hypothesis(observed)
         return dict(
             incident=present_incident(r),
             rule_hypothesis=rule_hypothesis.model_dump() if rule_hypothesis else None,
@@ -267,6 +288,28 @@ def create_app(home, target=None, *, background=True):
             events=[dict(e) for e in events],
             proposal=dict(proposal) if proposal else None,
             recovery_budget={"used": attempts, "limit": RECOVERY_ATTEMPTS},
+        )
+
+    def postmortem_data(iid):
+        data = detail(iid)
+        r = data["incident"]
+        return dict(
+            incident=iid,
+            target=TARGET,
+            signal=r["kind"],
+            severity=r["severity"],
+            status=r["state"],
+            opened=r["opened"],
+            resolved=r["resolved"],
+            revision=r["revision"],
+            observed=json.loads(r["evidence"]),
+            unverified_hypothesis=json.loads(r["diagnosis"] or "null"),
+            unverified_rule_hypothesis=data["rule_hypothesis"],
+            proposed_patch=data["proposal"],
+            patch_test_evidence=json.loads(r["verification"] or "null"),
+            timeline=data["events"],
+            actions=data["actions"],
+            recovery_budget=data["recovery_budget"],
         )
 
     @app.get("/")
@@ -281,8 +324,15 @@ def create_app(home, target=None, *, background=True):
     def incident(iid: str, request: Request):
         session = check(request)
         data = detail(iid)
-        verification = json.loads(data["incident"]["verification"] or "null")
-        return page("incident.html", session=session, verification=verification, **data)
+        r = data["incident"]
+        return page(
+            "incident.html",
+            session=session,
+            verification=json.loads(r["verification"] or "null"),
+            evidence=json.loads(r["evidence"]),
+            diagnosis=json.loads(r["diagnosis"] or "null"),
+            **data,
+        )
 
     @app.get("/audit")
     def audit_view(request: Request):
@@ -352,7 +402,14 @@ def create_app(home, target=None, *, background=True):
     def app_health(request: Request):
         check(request)
         data = snapshot()
-        return dict(target=TARGET, endpoint=BASE, status=data["health"], sample=data["sample"])
+        return dict(
+            target=TARGET,
+            endpoint=BASE,
+            status=data["health"],
+            sample=data["sample"],
+            freshness=data["freshness"],
+            last_successful_scrape=data["last_scrape"],
+        )
 
     @app.get("/api/incidents/{iid}")
     def incident_json(iid: str, request: Request):
@@ -362,22 +419,21 @@ def create_app(home, target=None, *, background=True):
     @app.get("/api/reports/{iid}")
     def report(iid: str, request: Request):
         check(request)
-        data = detail(iid)
-        r = data["incident"]
         return JSONResponse(
-            dict(
-                incident=iid,
-                status=r["state"],
-                observed=json.loads(r["evidence"]),
-                unverified_hypothesis=json.loads(r["diagnosis"] or "null"),
-                unverified_rule_hypothesis=data["rule_hypothesis"],
-                proposed_patch=data["proposal"],
-                patch_test_evidence=json.loads(r["verification"] or "null"),
-                timeline=data["events"],
-                actions=data["actions"],
-                recovery_budget=data["recovery_budget"],
-            ),
+            postmortem_data(iid),
             headers={"Content-Disposition": "attachment; filename=incident-report.json"},
+        )
+
+    @app.get("/incidents/{iid}/postmortem.txt")
+    def download_postmortem(iid: str, request: Request):
+        check(request)
+        report = postmortem_data(iid)
+        body = templates.get_template("postmortem.txt").render(**report)
+        return PlainTextResponse(
+            body,
+            headers={
+                "Content-Disposition": f'attachment; filename="phoenix-{iid[:8]}-postmortem.txt"'
+            },
         )
 
     @app.get("/api/benchmarks.csv")

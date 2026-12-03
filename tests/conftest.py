@@ -1,11 +1,15 @@
 import re
+import secrets
 import shutil
 import time
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
-from phoenix.core import WEB, Home, audit, database
+from phoenix.core import BASE, WEB, POLL, Home, audit, database
+from phoenix.demo import create_demo
+from phoenix.target import Target
 from phoenix.web import create_app
 
 
@@ -95,3 +99,47 @@ def post(client, path, csrf, **fields):
 def action(home, aid):
     with database(home.db) as db:
         return dict(db.execute("SELECT * FROM actions WHERE id=?", (aid,)).fetchone())
+
+
+class RehearsalTarget(Target):
+    """A new in-process payment app per start, using the production identity and HTTP routes."""
+
+    def start(self):
+        self.key = secrets.token_hex(32)
+        self.client = TestClient(create_demo(self.home, self.key), base_url=BASE)
+        self.client.__enter__()
+        self.process = SimpleNamespace(poll=lambda: None)
+
+    def stop(self):
+        self.client.__exit__(None, None, None)
+        self.process = None
+
+
+@pytest.fixture
+def rehearsal(home, monkeypatch):
+    target = RehearsalTarget(home)
+    target.client.close()
+    target.start()
+    app = create_app(home, target, background=False)
+    engine = app.state.engine
+    start = time.time()
+    elapsed = 0
+
+    def advance(seconds):
+        nonlocal elapsed
+        for _ in range(seconds):
+            elapsed += 1
+            if elapsed % POLL == 0:
+                engine.tick()
+        return False
+
+    # Drive the regular worker and detector without sleeping through two 60-second windows.
+    monkeypatch.setattr(time, "time", lambda: start + elapsed)
+    monkeypatch.setattr(engine.stop, "wait", advance)
+    monkeypatch.setattr(engine, "background", lambda fn, *args: fn(*args))
+    try:
+        with TestClient(app, base_url=WEB, follow_redirects=False) as client:
+            engine.tick()
+            yield client, advance
+    finally:
+        target.stop()

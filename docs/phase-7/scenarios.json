@@ -1,0 +1,111 @@
+{
+  "scope": "Disposable FastAPI dashboard and payment apps with real SQLite and Git. Restart replaces only the in-process payment app.",
+  "clock": "Controlled five-second monitoring intervals. The normal detector and scenario traffic worker ran for each exercise.",
+  "patch_verification": "Local Ollama proposal and two offline Docker runs against the same image.",
+  "owner_restart_request_at_phase_start": {
+    "incident": "67e6cc94536448f0906d8c1bd0cb35f6",
+    "status": "EXPIRED",
+    "executions": 0
+  },
+  "cases": [
+    {
+      "scenario": "payment_error",
+      "expected": "One sustained payment-error incident with a forced-error log.",
+      "incident_count": 1,
+      "signal": "payment_errors",
+      "status": "OPEN",
+      "observed_codes": [
+        "DEMO_FORCED_ERROR"
+      ],
+      "freshness_at_detection": "FRESH",
+      "health_at_detection": "HEALTHY",
+      "health_after": "HEALTHY",
+      "actions": [],
+      "executions": 0,
+      "patch_tests": null
+    },
+    {
+      "scenario": "metrics_paused",
+      "expected": "Unknown freshness with the previous successful scrape retained.",
+      "incident_count": 1,
+      "signal": "telemetry_stale",
+      "status": "OPEN",
+      "observed_codes": [],
+      "freshness_at_detection": "UNKNOWN",
+      "health_at_detection": "UNKNOWN",
+      "health_after": "UNKNOWN",
+      "actions": [],
+      "executions": 0,
+      "patch_tests": null
+    },
+    {
+      "scenario": "unhealthy",
+      "expected": "Rejection runs nothing; one newly approved restart recovers the service.",
+      "incident_count": 1,
+      "signal": "health_failure",
+      "status": "RESOLVED",
+      "observed_codes": [],
+      "freshness_at_detection": "FRESH",
+      "health_at_detection": "UNHEALTHY",
+      "health_after": "HEALTHY",
+      "actions": [
+        "REJECTED",
+        "SUCCEEDED"
+      ],
+      "executions": 1,
+      "patch_tests": null
+    },
+    {
+      "scenario": "missing_discount",
+      "expected": "An explicit null discount produces a cited, reproducible pricing defect.",
+      "incident_count": 1,
+      "signal": "payment_errors",
+      "status": "VERIFIED_CANDIDATE",
+      "observed_codes": [
+        "DISCOUNT_TYPE_ERROR"
+      ],
+      "freshness_at_detection": "FRESH",
+      "health_at_detection": "HEALTHY",
+      "health_after": "HEALTHY",
+      "actions": [],
+      "executions": 0,
+      "patch_tests": {
+        "before": {
+          "exit_code": 1,
+          "tests": 3,
+          "failures": [
+            "__main__.PricingTests.test_missing"
+          ],
+          "isolation": {
+            "non_root": true,
+            "capabilities_dropped": true,
+            "no_new_privileges": true,
+            "read_only_root": true,
+            "network_disabled": true,
+            "environment_cleared": true,
+            "memory_bounded": true,
+            "cpu_bounded": true,
+            "processes_bounded": true
+          }
+        },
+        "after": {
+          "exit_code": 0,
+          "tests": 3,
+          "failures": [],
+          "isolation": {
+            "non_root": true,
+            "capabilities_dropped": true,
+            "no_new_privileges": true,
+            "read_only_root": true,
+            "network_disabled": true,
+            "environment_cleared": true,
+            "memory_bounded": true,
+            "cpu_bounded": true,
+            "processes_bounded": true
+          }
+        },
+        "image": "sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e"
+      }
+    }
+  ]
+}

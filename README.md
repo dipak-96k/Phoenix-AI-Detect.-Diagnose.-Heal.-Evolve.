@@ -80,6 +80,18 @@ Each incident episode permits two execution attempts. A retry needs a fresh requ
 
 **Approved code changes in this version** promote only the verified fix for the demo pricing rule. The reviewable artifact includes its diff, hash, base revision and test results. Rollback selects a known-good demo Git release. The supported configuration change is the simulated transaction limit (100 to 100,000 cents). All four operations use the same dashboard approval policy. The controller validates the owned child, target, incident and exact payload immediately before execution. It consumes the decision before running the operation and escalates interrupted executions. It cannot accept a shell command, arbitrary path, external URL or release from the model.
 
+## Phase 7 dashboard and postmortems
+
+The overview polls every five seconds while its tab is visible. **Last successful scrape** shows the most recent retained sample with payment counters. A missed scrape or an overdue collector changes freshness to **UNKNOWN**. The last poll can be newer than the last successful scrape.
+
+Open an incident to follow its evidence references, review the proposed diff and isolated test results, and inspect recovery decisions in chronological order in the timeline. **Download postmortem** saves a plain-text report with observed evidence, unverified explanations, patch checks and recorded recovery actions. **Export JSON** provides the same incident data for processing. Viewers can use both downloads.
+
+The automated rehearsal used temporary payment apps, SQLite and Git. Its four scenarios and outcomes are recorded in the [rehearsal evidence](docs/phase-7/scenarios.json). To repeat the detector and dashboard checks, run `python -m pytest tests/test_dashboard_rehearsal.py`. Setting `PHOENIX_VERIFY_DEMO=1` also exercises the local Ollama and Docker patch workflow.
+
+Follow the unhealthy-service exercise from detection through rejection, a fresh approval, and verified recovery in the [dashboard recording](docs/phase-7/restart-walkthrough.webm). The viewer downloaded the [sample postmortem](docs/phase-7/sample-postmortem.txt) at the end of that run. See the [overview](docs/phase-7/overview.png), [evidence references](docs/phase-7/evidence.png), [approval request](docs/phase-7/approval.png) and [verified pricing patch](docs/phase-7/verified-patch.png).
+
+To record a fresh rehearsal, use a development environment with Python Playwright, its FFmpeg helper, Microsoft Edge, local Ollama and the Docker test image. Set `PHOENIX_MEDIA_DIR` to a new output directory and run `python -m pytest tests/record_dashboard.py`. The browser uses isolated test sessions and temporary payment data.
+
 ## Tests
 
 To evaluate optional anomaly scoring, install the `ml` dependency group. Run `python -m phoenix.evaluation export STATE_DIRECTORY` to export observed windows as CSV. Review the timestamps against the fault exercises and fill in each label with 0 for normal or 1 for a fault. Run `python -m phoenix.evaluation evaluate reviewed.csv` to compare deterministic rules and Isolation Forest on chronological 60/20/20 splits. The report includes per-window scores, model version, precision, recall, F1 and false alerts. Live recovery decisions always use deterministic policy.
