@@ -68,6 +68,16 @@ Each test runs as UID 65534 with a read-only root, cleared environment, no netwo
 
 The first verified patch fixed a null discount in a simulated 250-cent payment. The original rule passed two of three tests. The proposed rule passed all three. [Recorded Phase 5 verification](docs/phase-5-patch-verification.json)
 
+## Review a recovery in Phase 6
+
+Sign in as the local approver. For the saved missing-discount incident, open the proposed diff and its isolated test results. Choose **Apply verified payment patch**, then **Request approval**. For a restart demonstration, open a health-failure incident and choose **Restart payment service**.
+
+1. Review the operation, target, revision and expiry. Choose **Reject** for the first request. The timeline records the rejection and the execution count stays at zero.
+2. Request the operation again. Review the new five-minute request. If you authorize this exact change, choose **Approve and execute**. Refresh the incident to follow the health observations.
+3. Phoenix tests a 100-cent payment and checks traffic on the expected service instance and revision. Resolution requires three consecutive healthy intervals spanning at least 15 seconds, with new requests and at most 10% errors in each interval. Persistent failure escalates at the 60-second verification deadline. The JSON report includes the observations and the roles that requested and decided the action.
+
+Each incident episode permits two execution attempts. A retry needs a fresh request, a fresh dashboard approval and the 15-second recovery cooldown. Rejected and expired requests leave both attempts available if nothing has executed. A regression after resolution opens a new episode. Pending requests created by older versions expire on startup and can be requested again.
+
 **Approved code changes in this version** promote only the verified fix for the demo pricing rule. The reviewable artifact includes its diff, hash, base revision and test results. Rollback selects a known-good demo Git release. The supported configuration change is the simulated transaction limit (100 to 100,000 cents). All four operations use the same dashboard approval policy. The controller validates the owned child, target, incident and exact payload immediately before execution. It consumes the decision before running the operation and escalates interrupted executions. It cannot accept a shell command, arbitrary path, external URL or release from the model.
 
 ## Tests

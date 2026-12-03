@@ -1,0 +1,106 @@
+{
+  "scope": "Automated acceptance using temporary databases and dummy payments",
+  "recorded_date": "2026-11-29",
+  "automated_walkthrough": {
+    "transport": "In-process FastAPI dashboard and payment service",
+    "clock": "Controlled five-second observation steps",
+    "decisions": "Scripted approver on disposable incidents",
+    "cases": [
+      {
+        "case": "rollback fixes null discount",
+        "operation": "rollback",
+        "incident_status": "RESOLVED",
+        "actions": [
+          "REJECTED",
+          "SUCCEEDED"
+        ],
+        "executions_after_rejection": 0,
+        "executions_after_duplicate_submission": 1,
+        "post_recovery_payment_http": 200,
+        "last_health_observation": {
+          "canary_passed": true,
+          "healthy": true,
+          "same_instance": true,
+          "same_revision": true,
+          "timely": true,
+          "requests": 1.0,
+          "errors": 0.0,
+          "healthy_intervals": 3,
+          "elapsed_seconds": 20.0
+        },
+        "audit_events": [
+          "incident_opened",
+          "action_proposed",
+          "rejected",
+          "action_proposed",
+          "approved",
+          "execution_started",
+          "execution_completed",
+          "request_denied",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "recovery_verified"
+        ]
+      },
+      {
+        "case": "persistent payment errors",
+        "operation": "rollback",
+        "incident_status": "ESCALATED",
+        "actions": [
+          "REJECTED",
+          "ESCALATED"
+        ],
+        "executions_after_rejection": 0,
+        "executions_after_duplicate_submission": 1,
+        "post_recovery_payment_http": 500,
+        "last_health_observation": {
+          "canary_passed": false,
+          "healthy": true,
+          "same_instance": true,
+          "same_revision": true,
+          "timely": true,
+          "requests": 1.0,
+          "errors": 1.0,
+          "healthy_intervals": 0,
+          "elapsed_seconds": 60.0
+        },
+        "audit_events": [
+          "incident_opened",
+          "action_proposed",
+          "rejected",
+          "action_proposed",
+          "approved",
+          "execution_started",
+          "execution_completed",
+          "request_denied",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "health_observation",
+          "recovery_escalated"
+        ]
+      }
+    ]
+  },
+  "project_tests": {
+    "passed": 45,
+    "skipped": 1
+  },
+  "separate_loopback_test": {
+    "test": "test_live_payment_window",
+    "passed": 1,
+    "duration_seconds": 133.483,
+    "scope": "Temporary native dashboard and payment processes; detected a seeded fault and rejected a restart"
+  },
+  "owner_walkthrough": "Pending a human decision on the named demo in the dashboard"
+}

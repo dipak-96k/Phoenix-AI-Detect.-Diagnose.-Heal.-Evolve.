@@ -33,7 +33,7 @@ class FakeTarget:
 
         if not self.identity:
             raise TargetUnavailable("Demo identity failed")
-        return "owned-instance"
+        return f"owned-instance-{self.restarts}"
 
     def restart(self):
         self.authorize()
@@ -48,7 +48,7 @@ class FakeTarget:
             0 if self.metrics else None,
             0,
             self.home.config()["revision"],
-            "own",
+            self.authorize(),
         )
 
     def canary(self, missing_discount=False):

@@ -23,6 +23,8 @@ POLL = 5
 WINDOW = 60
 MIN_REQUESTS = 20
 ERROR_RATE = 0.10
+RECOVERY_ATTEMPTS = 2
+RECOVERY_WINDOW = 60
 ROOT = Path(__file__).resolve().parent
 RULE = "payment_rule.py"
 STABLE = (ROOT / "rules/stable.py").read_text(encoding="utf-8")
@@ -200,12 +202,16 @@ CREATE TABLE IF NOT EXISTS actions(
     decided_by TEXT, completed REAL);
 CREATE UNIQUE INDEX IF NOT EXISTS one_pending ON actions(incident)
     WHERE status IN ('PENDING','EXECUTING','VERIFYING');
+CREATE TABLE IF NOT EXISTS recovery_expectations(
+    action TEXT PRIMARY KEY REFERENCES actions(id), instance TEXT NOT NULL,
+    revision TEXT NOT NULL, limit_cents INTEGER);
 CREATE TABLE IF NOT EXISTS audit(seq INTEGER PRIMARY KEY, at REAL NOT NULL,
     actor TEXT NOT NULL, event TEXT NOT NULL, incident TEXT, action TEXT, detail TEXT);
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
     BEGIN SELECT RAISE(ABORT,'append only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit
     BEGIN SELECT RAISE(ABORT,'append only'); END;
+CREATE INDEX IF NOT EXISTS incident_audit_event ON audit(incident,event,seq);
 CREATE TABLE IF NOT EXISTS samples(at REAL PRIMARY KEY, health INTEGER,
     requests REAL, errors REAL, seconds REAL, revision TEXT, instance TEXT);
 """
@@ -218,9 +224,21 @@ def audit(db, actor, event, incident=None, action=None, detail=""):
     )
 
 
-def event_digest(incident, operation, payload):
-    return digest(
+def recovery_attempts(db, iid):
+    # A regression after resolution opens a fresh episode on the same incident.
+    return db.execute(
+        "SELECT count(*) FROM audit WHERE incident=? AND event='execution_started' "
+        "AND seq>COALESCE((SELECT max(seq) FROM audit WHERE incident=? "
+        "AND event='regression_reopened'),0)",
+        (iid, iid),
+    ).fetchone()[0]
+
+
+def event_digest(action, incident, operation, payload, expires):
+    return "v2-" + digest(
         json.dumps(
-            [incident, TARGET, BASE, operation, payload], sort_keys=True, separators=(",", ":")
+            [action, incident, TARGET, BASE, operation, payload, "local-approver", expires],
+            sort_keys=True,
+            separators=(",", ":"),
         )
     )

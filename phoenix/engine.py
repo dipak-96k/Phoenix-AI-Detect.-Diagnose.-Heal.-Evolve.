@@ -14,6 +14,8 @@ from .core import (
     MIN_REQUESTS,
     MODEL,
     POLL,
+    RECOVERY_ATTEMPTS,
+    RECOVERY_WINDOW,
     SEEDED,
     STABLE,
     TARGET,
@@ -23,6 +25,7 @@ from .core import (
     database,
     digest,
     event_digest,
+    recovery_attempts,
 )
 from .target import TargetUnavailable
 from .workflow import run_model
@@ -74,6 +77,7 @@ class Engine:
 
     def start(self):
         with database(self.home.db, True) as db:
+            self.expire(db, time.time())
             running = db.execute(
                 "SELECT * FROM actions WHERE status IN ('EXECUTING','VERIFYING')"
             ).fetchall()
@@ -126,10 +130,11 @@ class Engine:
             self._tick()
 
     def _tick(self):
-        now = time.time()
         with database(self.home.db) as db:
             verifying = db.execute(
-                "SELECT a.*,i.evidence FROM actions a JOIN incidents i ON a.incident=i.id "
+                "SELECT a.*,i.evidence,x.instance AS expected_instance,x.revision AS expected_revision,"
+                "x.limit_cents AS expected_limit FROM actions a JOIN incidents i ON a.incident=i.id "
+                "LEFT JOIN recovery_expectations x ON x.action=a.id "
                 "WHERE a.status='VERIFYING'"
             ).fetchall()
         try:
@@ -142,6 +147,7 @@ class Engine:
             values = self.target.observe()
         except (httpx.HTTPError, KeyError, ValueError, TargetUnavailable):
             values, canary = (None, None, None, None, None, None), False
+        now = time.time()
         with database(self.home.db, True) as db:
             db.execute("INSERT INTO samples VALUES(?,?,?,?,?,?,?)", (now, *values))
             db.execute("DELETE FROM samples WHERE at<?", (now - 86400,))
@@ -189,35 +195,63 @@ class Engine:
 
     def expire(self, db, now):
         for row in db.execute(
-            "SELECT * FROM actions WHERE status='PENDING' AND expires<=?", (now,)
+            "SELECT * FROM actions WHERE status='PENDING' AND (expires<=? OR fingerprint NOT LIKE 'v2-%')",
+            (now,),
         ).fetchall():
             db.execute("UPDATE actions SET status='EXPIRED' WHERE id=?", (row["id"],))
-            db.execute("UPDATE incidents SET state='OPEN' WHERE id=?", (row["incident"],))
-            audit(db, "policy", "approval_expired", row["incident"], row["id"])
+            db.execute(
+                "UPDATE incidents SET state=CASE WHEN verification IS NOT NULL THEN "
+                "'VERIFIED_CANDIDATE' ELSE 'OPEN' END WHERE id=?",
+                (row["incident"],),
+            )
+            reason = (
+                "Review period elapsed"
+                if row["expires"] <= now
+                else "Fresh approval binding required"
+            )
+            audit(db, "policy", "approval_expired", row["incident"], row["id"], reason)
 
     def _verify_health(self, db, action, rows, canary, now):
         recent = [r for r in rows if r["at"] >= action["completed"]]
+        elapsed = now - action["completed"]
+        observations = {"canary_passed": canary}
         good = False
-        if canary and len(recent) >= 2:
+        if len(recent) >= 2:
             a, b = recent[-2:]
-            if (
-                a["requests"] is not None
-                and b["requests"] is not None
-                and b["health"] == 1
-                and a["instance"] == b["instance"]
-                and b["at"] - a["at"] <= 2.5 * POLL
-            ):
+            observations.update(
+                healthy=a["health"] == b["health"] == 1,
+                same_instance=bool(action["expected_instance"])
+                and a["instance"] == b["instance"] == action["expected_instance"],
+                same_revision=bool(action["expected_revision"])
+                and a["revision"] == b["revision"] == action["expected_revision"],
+                timely=0 < b["at"] - a["at"] <= 2.5 * POLL,
+            )
+            if action["expected_limit"] is not None:
+                observations["limit_matches"] = (
+                    self.home.config()["limit_cents"] == action["expected_limit"]
+                )
+            checks_pass = all(observations.values())
+            if all(r[k] is not None for r in (a, b) for k in ("requests", "errors")):
                 count = b["requests"] - a["requests"]
-                good = count > 0 and 0 <= (b["errors"] - a["errors"]) / count <= ERROR_RATE
+                errors = b["errors"] - a["errors"]
+                observations.update(requests=count, errors=errors)
+                good = checks_pass and count > 0 and 0 <= errors / count <= ERROR_RATE
         iid = action["incident"]
         db.execute(
             "UPDATE incidents SET good=CASE WHEN ? THEN good+1 ELSE 0 END WHERE id=?", (good, iid)
         )
         streak = db.execute("SELECT good FROM incidents WHERE id=?", (iid,)).fetchone()[0]
-        audit(db, "worker", "health_observation", iid, action["id"], f"healthy_intervals={streak}")
-        if streak >= 3 and now - action["completed"] >= 3 * POLL:
+        observations["healthy_intervals"] = streak
+        observations["elapsed_seconds"] = round(elapsed, 2)
+        audit(db, "worker", "health_observation", iid, action["id"], json.dumps(observations))
+        if (
+            elapsed <= RECOVERY_WINDOW
+            and streak >= 3
+            and len(recent) >= 4
+            and now - recent[-4]["at"] >= 3 * POLL
+        ):
             self._finish(db, action, True, "Three consecutive healthy traffic intervals")
-        elif now - action["completed"] >= 60:
+        elif elapsed >= RECOVERY_WINDOW:
             self._finish(db, action, False, "Sustained recovery was not observed within 60 seconds")
 
     def _finish(self, db, row, ok, message):
@@ -249,11 +283,18 @@ class Engine:
                 raise Refused("Simulated transaction limit must be 100–100000 cents")
             payload.update(previous_limit=config["limit_cents"], limit_cents=limit)
         elif operation == "apply_patch":
-            verified = json.loads(incident["verification"] or "null")
+            try:
+                verified = json.loads(incident["verification"] or "null")
+            except (ValueError, TypeError) as exc:
+                raise Refused("Invalid stored patch verification") from exc
+            expected_diff = ai.change_diff(SEEDED, STABLE)
             if (
-                not verified
-                or verified["base"] != config["revision"]
-                or verified["source_hash"] != digest(STABLE)
+                not isinstance(verified, dict)
+                or verified.get("base") != config["revision"]
+                or verified["base"] != incident["revision"]
+                or verified.get("source_hash") != digest(STABLE)
+                or verified.get("diff") != expected_diff
+                or verified.get("diff_hash") != digest(expected_diff)
             ):
                 raise Refused("A sandbox-verified candidate for the active revision is required")
             payload["diff_hash"] = verified["diff_hash"]
@@ -261,7 +302,14 @@ class Engine:
             raise Refused("Operation is outside the recovery catalog")
         return payload
 
-    def propose_action(self, iid, operation, limit=None):
+    @staticmethod
+    def check_attempt_budget(db, iid):
+        if recovery_attempts(db, iid) >= RECOVERY_ATTEMPTS:
+            raise Refused("Recovery attempt limit reached for this incident episode")
+
+    def propose_action(self, iid, operation, limit=None, *, actor="operator"):
+        if actor not in {"operator", "approver"}:
+            raise Refused("Recovery proposals require a local operator or approver")
         with self.action_lock, database(self.home.db, True) as db:
             self.expire(db, time.time())
             row = db.execute("SELECT * FROM incidents WHERE id=?", (iid,)).fetchone()
@@ -275,9 +323,11 @@ class Engine:
                 "ESCALATED",
             }:
                 raise Refused("Incident cannot accept a new recovery proposal")
+            self.check_attempt_budget(db, iid)
             payload = self._payload(row, operation, limit)
             aid, now = uuid4().hex, time.time()
-            fp = event_digest(iid, operation, payload)
+            expires = now + TTL
+            fp = event_digest(aid, iid, operation, payload, expires)
             db.execute(
                 "INSERT INTO actions VALUES(?,?,?,?,?,?,'PENDING',?,?,NULL,NULL)",
                 (
@@ -288,11 +338,18 @@ class Engine:
                     json.dumps(payload, sort_keys=True),
                     fp,
                     now,
-                    now + TTL,
+                    expires,
                 ),
             )
             db.execute("UPDATE incidents SET state='AWAITING_APPROVAL',good=0 WHERE id=?", (iid,))
-            audit(db, "operator", "action_proposed", iid, aid, json.dumps(payload, sort_keys=True))
+            audit(
+                db,
+                "local-" + actor,
+                "action_proposed",
+                iid,
+                aid,
+                json.dumps(payload, sort_keys=True),
+            )
             return aid
 
     def decide(self, aid, fingerprint, approve):
@@ -309,12 +366,16 @@ class Engine:
                 raise Refused("Decision expired, already used, or unknown")
             iid, op = row["incident"], row["operation"]
             incident = db.execute("SELECT * FROM incidents WHERE id=?", (iid,)).fetchone()
-            payload = json.loads(row["payload"])
+            try:
+                payload = json.loads(row["payload"])
+            except (ValueError, TypeError) as exc:
+                raise Refused("Invalid stored approval payload") from exc
             if (
-                row["target"] != TARGET
+                not isinstance(payload, dict)
+                or row["target"] != TARGET
                 or incident["state"] != "AWAITING_APPROVAL"
                 or row["fingerprint"] != fingerprint
-                or event_digest(iid, op, payload) != fingerprint
+                or event_digest(aid, iid, op, payload, row["expires"]) != fingerprint
             ):
                 raise Refused(
                     "Approval binding differs from the recorded incident, target or action"
@@ -327,6 +388,7 @@ class Engine:
                 db.execute("UPDATE incidents SET state='REJECTED' WHERE id=?", (iid,))
                 audit(db, "local-approver", "rejected", iid, aid, fingerprint)
                 return
+            self.check_attempt_budget(db, iid)
             if db.execute(
                 "SELECT 1 FROM actions WHERE status IN ('VERIFYING','EXECUTING')"
             ).fetchone():
@@ -336,7 +398,7 @@ class Engine:
                 (now - 15,),
             ).fetchone():
                 raise Refused("Target is in its recovery cooldown")
-            self.target.authorize()
+            approved_instance = self.target.authorize()
             if (
                 self._payload(incident, op, payload.get("limit_cents")) != payload
                 or time.time() >= row["expires"]
@@ -350,39 +412,82 @@ class Engine:
             audit(db, "local-approver", "approved", iid, aid, fingerprint)
             audit(db, "controller", "execution_started", iid, aid, op)
         try:
-            self.target.authorize()
-            if time.time() >= row["expires"]:
-                raise Refused("Approval expired before execution")
-            if op == "restart":
-                self.target.restart()
-            else:
-                with database(self.home.demo, True) as demo:
-                    current = demo.execute("SELECT * FROM config WHERE id=1").fetchone()
-                    if current["revision"] != payload["revision"]:
-                        raise Refused("Revision changed before execution")
-                    if op == "set_limit":
-                        if current["limit_cents"] != payload["previous_limit"]:
-                            raise Refused("Limit changed before execution")
-                        demo.execute(
-                            "UPDATE config SET limit_cents=? WHERE id=1", (payload["limit_cents"],)
-                        )
-                    else:
-                        revision = payload.get("to_revision")
-                        if op == "apply_patch":
-                            revision = self.home.commit_rule(STABLE, current["revision"])
-                        if self.home.source(revision) != STABLE:
-                            raise Refused("Release content failed the policy check")
-                        demo.execute("UPDATE config SET revision=? WHERE id=1", (revision,))
+            instance, revision = self._execute_approved(
+                op, payload, approved_instance, row["expires"]
+            )
         except Exception as exc:
             with database(self.home.db, True) as db:
-                self._finish(db, row, False, type(exc).__name__)
+                reason = (
+                    str(exc)
+                    if isinstance(exc, (Refused, TargetUnavailable))
+                    else type(exc).__name__
+                )
+                self._finish(db, row, False, reason)
             raise Refused("Recovery stopped and escalated; see the audit trail") from exc
         with database(self.home.db, True) as db:
+            db.execute(
+                "INSERT INTO recovery_expectations(action,instance,revision,limit_cents) VALUES(?,?,?,?)",
+                (aid, instance, revision, payload.get("limit_cents")),
+            )
             db.execute(
                 "UPDATE actions SET status='VERIFYING',completed=? WHERE id=?", (time.time(), aid)
             )
             db.execute("UPDATE incidents SET state='VERIFYING_HEALTH',good=0 WHERE id=?", (iid,))
-            audit(db, "controller", "execution_completed", iid, aid, "Awaiting sustained health")
+            audit(
+                db,
+                "controller",
+                "execution_completed",
+                iid,
+                aid,
+                json.dumps(
+                    {
+                        "instance": instance,
+                        "revision": revision,
+                        "limit_cents": payload.get("limit_cents"),
+                    }
+                ),
+            )
+
+    def _execute_approved(self, op, payload, approved_instance, expires):
+        def validate_target():
+            if self.target.authorize() != approved_instance or time.time() >= expires:
+                raise Refused("Target changed or approval expired before execution")
+
+        revision = payload["revision"]
+        if op == "restart":
+            if self.home.config()["revision"] != revision:
+                raise Refused("Revision changed before restart")
+            validate_target()
+            self.target.restart()
+            instance = self.target.authorize()
+            if instance == approved_instance:
+                raise Refused("The restarted payment instance could not be confirmed")
+            return instance, revision
+
+        with database(self.home.demo, True) as demo:
+            current = demo.execute("SELECT * FROM config WHERE id=1").fetchone()
+            if current["revision"] != revision:
+                raise Refused("Revision changed before execution")
+            validate_target()
+            if op == "set_limit":
+                if current["limit_cents"] != payload["previous_limit"]:
+                    raise Refused("Limit changed before execution")
+                demo.execute(
+                    "UPDATE config SET limit_cents=? WHERE id=1", (payload["limit_cents"],)
+                )
+            elif op in {"apply_patch", "rollback"}:
+                revision = (
+                    self.home.commit_rule(STABLE, revision)
+                    if op == "apply_patch"
+                    else payload["to_revision"]
+                )
+                if self.home.source(revision) != STABLE:
+                    raise Refused("Release content failed the policy check")
+                validate_target()
+                demo.execute("UPDATE config SET revision=? WHERE id=1", (revision,))
+            else:
+                raise Refused("Unknown recovery operation")
+        return approved_instance, revision
 
     def investigate(self, iid, task="diagnose"):
         if task not in {"diagnose", "propose", "verify"}:

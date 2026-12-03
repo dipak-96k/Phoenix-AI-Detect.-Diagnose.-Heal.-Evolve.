@@ -21,9 +21,12 @@
 {% if session.role != 'viewer' and incident.state in ['OPEN','REOPENED','HYPOTHESIS_READY','PATCH_PROPOSED','VERIFIED_CANDIDATE','REJECTED'] %}<form class="row" method="post" action="/incidents/{{incident.id}}/investigate"><input type="hidden" name="csrf" value="{{session.csrf}}">
 <button name="task" value="diagnose">Investigate with Ollama</button><button class="secondary" name="task" value="propose">Generate patch</button>{% if proposal %}<button class="secondary" name="task" value="verify">Run isolated tests</button>{% endif %}</form>{% endif %}</section>
 <section class="panel"><h2>Recovery</h2>
-{% if session.role != 'viewer' and incident.state in ['OPEN','REOPENED','HYPOTHESIS_READY','PATCH_PROPOSED','VERIFIED_CANDIDATE','REJECTED','ESCALATED'] %}
+<p>This incident episode has used {{recovery_budget.used}} of {{recovery_budget.limit}} recovery attempts.</p>
+{% if incident.state=='VERIFYING_HEALTH' %}<p>{{incident.good}} of 3 consecutive traffic intervals are healthy. <a href="/incidents/{{incident.id}}">Refresh results</a></p>{% endif %}
+{% if incident.state=='ESCALATED' and recovery_budget.used >= recovery_budget.limit %}<p>Recovery attempts are exhausted. Review the observations in the incident timeline.</p>{% endif %}
+{% if session.role != 'viewer' and recovery_budget.used < recovery_budget.limit and incident.state in ['OPEN','REOPENED','HYPOTHESIS_READY','PATCH_PROPOSED','VERIFIED_CANDIDATE','REJECTED','ESCALATED'] %}
 <form class="row" method="post" action="/incidents/{{incident.id}}/propose"><input type="hidden" name="csrf" value="{{session.csrf}}">
-<label for="op">Action</label><select id="op" name="operation"><option value="restart">Restart payment service</option><option value="rollback">Roll back to stable release</option>
+<label for="op">Action</label><select id="op" name="operation" required><option value="">Choose a recovery action</option><option value="restart">Restart payment service</option><option value="rollback">Roll back to stable release</option>
 {% if incident.verification %}<option value="apply_patch">Apply verified payment patch</option>{% endif %}<option value="set_limit">Change simulated payment limit</option></select>
 <label for="limit">New limit (cents, for limit changes)</label><input id="limit" type="number" name="limit" min="100" max="100000"><button>Request approval</button></form>{% endif %}
 {% for a in actions %}<article><h3>{{a.operation|replace('_',' ')|capitalize}} · {{a.status}}</h3><p>Target {{a.target}} · Expires {{a.expires|stamp}}</p><pre>{{a.payload|pretty}}</pre>

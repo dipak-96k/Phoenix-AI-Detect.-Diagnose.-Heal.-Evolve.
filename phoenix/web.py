@@ -16,7 +16,19 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import HTMLResponse
 
-from .core import BASE, MODEL, POLL, ROOT, TARGET, WEB, audit, database, stamp
+from .core import (
+    BASE,
+    MODEL,
+    POLL,
+    RECOVERY_ATTEMPTS,
+    ROOT,
+    TARGET,
+    WEB,
+    audit,
+    database,
+    recovery_attempts,
+    stamp,
+)
 from .engine import Engine, Refused
 from .investigation import pricing_hypothesis
 from .target import Target, TargetUnavailable
@@ -113,13 +125,18 @@ def create_app(home, target=None, *, background=True):
                 incident = db.execute(
                     "SELECT incident FROM actions WHERE id=?", (action,)
                 ).fetchone()
+                if len(path) == 4 and path[1] == "incidents" and valid_id(path[2]):
+                    incident = db.execute(
+                        "SELECT id FROM incidents WHERE id=?", (path[2],)
+                    ).fetchone()
                 audit(
                     db,
                     owner,
                     "request_denied",
                     incident[0] if incident else None,
                     action,
-                    detail=f"HTTP {response.status_code}",
+                    detail=f"HTTP {response.status_code}"
+                    + getattr(request.state, "audit_reason", ""),
                 )
         response.headers.update(
             {
@@ -135,10 +152,12 @@ def create_app(home, target=None, *, background=True):
 
     @app.exception_handler(Refused)
     async def refused(request, exc):
+        request.state.audit_reason = " · " + str(exc)
         return page_error(str(exc), 409)
 
     @app.exception_handler(TargetUnavailable)
     async def unavailable(request, exc):
+        request.state.audit_reason = " · " + str(exc)
         return page_error(str(exc), 409)
 
     def page_error(message, status):
@@ -239,6 +258,7 @@ def create_app(home, target=None, *, background=True):
             proposal = db.execute(
                 "SELECT * FROM proposals WHERE incident=? AND base=?", (iid, r["revision"])
             ).fetchone()
+            attempts = recovery_attempts(db, iid)
         rule_hypothesis = pricing_hypothesis(json.loads(r["evidence"]))
         return dict(
             incident=present_incident(r),
@@ -246,6 +266,7 @@ def create_app(home, target=None, *, background=True):
             actions=[dict(a) for a in actions],
             events=[dict(e) for e in events],
             proposal=dict(proposal) if proposal else None,
+            recovery_budget={"used": attempts, "limit": RECOVERY_ATTEMPTS},
         )
 
     @app.get("/")
@@ -290,7 +311,13 @@ def create_app(home, target=None, *, background=True):
             if f.get("limit", "").isascii() and f.get("limit", "").isdigit()
             else None
         )
-        await run_in_threadpool(engine.propose_action, iid, f.get("operation", ""), limit)
+        await run_in_threadpool(
+            engine.propose_action,
+            iid,
+            f.get("operation", ""),
+            limit,
+            actor=check(request, "operator")["role"],
+        )
         return RedirectResponse("/incidents/" + iid, 303)
 
     @app.post("/actions/{aid}/{decision}")
@@ -348,6 +375,7 @@ def create_app(home, target=None, *, background=True):
                 patch_test_evidence=json.loads(r["verification"] or "null"),
                 timeline=data["events"],
                 actions=data["actions"],
+                recovery_budget=data["recovery_budget"],
             ),
             headers={"Content-Disposition": "attachment; filename=incident-report.json"},
         )

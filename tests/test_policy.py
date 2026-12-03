@@ -91,6 +91,37 @@ def test_parallel_approval_has_one_winner(rig):
     assert target.restarts == 1
 
 
+def test_fresh_request_rejects_old_fingerprint_and_changed_expiry(rig):
+    home, target, engine, client = rig
+    iid = open_incident(home)
+    first = engine.propose_action(iid, "restart")
+    old = action(home, first)["fingerprint"]
+    engine.decide(first, old, False)
+    second = engine.propose_action(iid, "restart")
+    fresh = action(home, second)["fingerprint"]
+    assert fresh != old
+    csrf = login(home, client, "approver")
+    url = f"/actions/{second}/approve"
+    assert post(client, url, csrf, fingerprint=old).status_code == 409
+    with database(home.db, True) as db:
+        db.execute("UPDATE actions SET expires=expires+30 WHERE id=?", (second,))
+    assert post(client, url, csrf, fingerprint=fresh).status_code == 409
+    assert target.restarts == 0
+
+
+def test_pending_request_from_older_version_requires_fresh_review(rig):
+    home, target, engine, _ = rig
+    iid = open_incident(home)
+    aid = engine.propose_action(iid, "restart")
+    with database(home.db, True) as db:
+        db.execute("UPDATE actions SET fingerprint=? WHERE id=?", ("a" * 64, aid))
+    with pytest.raises(Refused):
+        engine.decide(aid, "a" * 64, True)
+    assert action(home, aid)["status"] == "EXPIRED"
+    assert target.restarts == 0
+    assert engine.propose_action(iid, "restart") != aid
+
+
 def test_only_approved_bounded_changes(rig):
     home, _, engine, _ = rig
     iid = open_incident(home)
@@ -102,6 +133,24 @@ def test_only_approved_bounded_changes(rig):
     assert home.config() == original
     engine.decide(aid, action(home, aid)["fingerprint"], True)
     assert home.config()["limit_cents"] == 2500
+
+
+def test_rollback_expiring_during_release_check_keeps_active_revision(rig, monkeypatch):
+    home, _, engine, _ = rig
+    original = home.config()
+    aid = engine.propose_action(open_incident(home), "rollback")
+    request = action(home, aid)
+    source = type(home).source
+
+    def slow_check(self, revision):
+        result = source(self, revision)
+        monkeypatch.setattr(time, "time", lambda: request["expires"] + 1)
+        return result
+
+    monkeypatch.setattr(type(home), "source", slow_check)
+    with pytest.raises(Refused):
+        engine.decide(aid, request["fingerprint"], True)
+    assert action(home, aid)["status"] == "ESCALATED" and home.config() == original
 
 
 def test_rejected_rollback_leaves_active_code_intact(rig):
@@ -130,6 +179,85 @@ def test_sustained_recovery_or_escalation(rig, monkeypatch, healthy, expected):
         if i == 1:
             assert action(home, aid)["status"] == "VERIFYING"
     assert action(home, aid)["status"] == expected
+
+
+@pytest.mark.parametrize("drift", ["instance", "revision", "limit", "error_rate", "deadline"])
+def test_other_release_or_late_recovery_cannot_resolve_incident(rig, monkeypatch, drift):
+    home, target, engine, _ = rig
+    aid = engine.propose_action(open_incident(home), "set_limit", 2500)
+    engine.decide(aid, action(home, aid)["fingerprint"], True)
+    start = action(home, aid)["completed"]
+    if drift == "limit":
+        with database(home.demo, True) as db:
+            db.execute("UPDATE config SET limit_cents=2600")
+    observe = target.observe
+
+    def sample():
+        values = list(observe())
+        if drift == "instance":
+            values[5] = "later-instance"
+        elif drift == "revision":
+            values[4] = "later-release"
+        elif drift == "error_rate":
+            values[2] = values[1]
+        return values
+
+    monkeypatch.setattr(target, "observe", sample)
+    times = [46, 51, 56, 61] if drift == "deadline" else range(5, 61, 5)
+    for offset in times:
+        monkeypatch.setattr(time, "time", lambda: start + offset)
+        engine.tick()
+    assert action(home, aid)["status"] == "ESCALATED"
+
+
+def test_one_separately_approved_retry_then_escalation(rig, monkeypatch):
+    home, target, engine, client = rig
+    iid = open_incident(home)
+    target.healthy = False
+    start = time.time()
+    csrf = login(home, client, "approver")
+    proposal = f"/incidents/{iid}/propose"
+
+    def request():
+        assert post(client, proposal, csrf, operation="restart").status_code == 303
+        return client.get("/api/reports/" + iid).json()["actions"][0]
+
+    for attempt in range(2):
+        pending = request()
+        url = "/actions/" + pending["id"] + "/approve"
+        if attempt:
+            assert post(client, url, csrf, fingerprint=pending["fingerprint"]).status_code == 409
+            monkeypatch.setattr(time, "time", lambda: start + 76)
+        assert post(client, url, csrf, fingerprint=pending["fingerprint"]).status_code == 303
+        end = action(home, pending["id"])["completed"] + 60
+        monkeypatch.setattr(time, "time", lambda: end)
+        engine.tick()
+        assert action(home, pending["id"])["status"] == "ESCALATED"
+    assert post(client, proposal, csrf, operation="restart").status_code == 409
+    assert target.restarts == 2
+    report = client.get("/api/reports/" + iid).json()
+    assert report["recovery_budget"] == {"used": 2, "limit": 2}
+    assert report["timeline"][-1]["event"] == "request_denied"
+    assert "Recovery attempts are exhausted" in client.get("/incidents/" + iid).text
+
+
+def test_regression_after_resolution_gets_a_fresh_attempt_budget(rig, monkeypatch):
+    home, target, engine, client = rig
+    iid = open_incident(home)
+    aid = engine.propose_action(iid, "restart")
+    engine.decide(aid, action(home, aid)["fingerprint"], True)
+    start = action(home, aid)["completed"]
+    login(home, client, "viewer")
+    for offset in range(5, 31, 5):
+        monkeypatch.setattr(time, "time", lambda: start + offset)
+        target.healthy = offset <= 20
+        engine.tick()
+        if offset == 20:
+            report = client.get("/api/reports/" + iid).json()
+            assert report["status"] == "RESOLVED" and report["recovery_budget"]["used"] == 1
+    report = client.get("/api/reports/" + iid).json()
+    assert report["status"] == "REOPENED" and report["recovery_budget"]["used"] == 0
+    assert target.restarts == 1
 
 
 def test_viewer_and_exports(rig):

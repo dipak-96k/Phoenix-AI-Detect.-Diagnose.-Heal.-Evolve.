@@ -121,13 +121,18 @@ class Target:
     def canary(self, missing_discount=False):
         with self.lock:
             self.authorize()
+            response = self.client.post(
+                "/test/canary",
+                params={"missing_discount": missing_discount},
+                headers={"X-Demo-Key": self.key},
+            )
+            if response.status_code != 200:
+                return False
+            payment = response.json()
             return (
-                self.client.post(
-                    "/test/canary",
-                    params={"missing_discount": missing_discount},
-                    headers={"X-Demo-Key": self.key},
-                ).status_code
-                == 200
+                isinstance(payment, dict)
+                and payment.get("outcome") == "OK"
+                and payment.get("amount_cents") == 100
             )
 
     def restart(self):
