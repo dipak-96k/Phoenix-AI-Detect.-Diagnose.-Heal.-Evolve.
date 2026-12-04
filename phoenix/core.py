@@ -4,13 +4,14 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import subprocess
 import tempfile
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -70,6 +71,18 @@ def database(path, write=False):
 
 
 @dataclass(frozen=True)
+class DetectionPolicy:
+    min_requests: int = MIN_REQUESTS
+    error_rate: float = ERROR_RATE
+
+    def __post_init__(self):
+        if type(self.min_requests) is not int or self.min_requests < 1:
+            raise ValueError("Minimum requests per window must be a positive integer")
+        if type(self.error_rate) not in (int, float) or not 0 < self.error_rate < 1:
+            raise ValueError("Error-rate threshold must be between zero and one")
+
+
+@dataclass(frozen=True)
 class Home:
     root: Path
 
@@ -83,18 +96,40 @@ class Home:
 
     @property
     def repo(self):
-        return self.root / "payment-history.git"
+        path = self.root / "payment-history.git"
+        if path.resolve() != self.root.resolve() / path.name:
+            raise ValueError("Demo history must reside in the authorized state directory")
+        return path
 
     @property
     def logs(self):
         return self.root / "payments.jsonl"
 
-    def setup(self):
+    def detection_policy(self):
+        with database(self.db) as db:
+            row = db.execute("SELECT value FROM settings WHERE name='detection_policy'").fetchone()
+        return DetectionPolicy(**json.loads(row[0])) if row else DetectionPolicy()
+
+    def setup(self, policy: DetectionPolicy | None = None):
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         with database(self.db) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
         with database(self.db, True) as db:
+            registered = db.execute("SELECT value FROM settings WHERE name='target'").fetchone()
+            initial_policy = DetectionPolicy() if registered or policy is None else policy
+            db.execute(
+                "INSERT OR IGNORE INTO settings VALUES('detection_policy',?)",
+                (json.dumps(asdict(initial_policy)),),
+            )
+            if policy is not None:
+                saved = db.execute(
+                    "SELECT value FROM settings WHERE name='detection_policy'"
+                ).fetchone()
+                if DetectionPolicy(**json.loads(saved[0])) != policy:
+                    raise ValueError(
+                        "Detector settings can only be chosen for a new demo directory"
+                    )
             for role in ("viewer", "operator", "approver"):
                 db.execute(
                     "INSERT OR IGNORE INTO settings VALUES(?,?)",
@@ -161,14 +196,23 @@ class Home:
         return revision
 
     def source(self, revision):
-        return self.git("show", f"{revision}:{RULE}") + "\n"
+        self.check_revision(revision)
+        return self.git("show", f"{revision}^{{commit}}:{RULE}") + "\n"
+
+    @staticmethod
+    def check_revision(revision):
+        if not isinstance(revision, str) or not re.fullmatch(
+            r"(?:[a-f0-9]{40}|[a-f0-9]{64})", revision
+        ):
+            raise ValueError("A full local commit ID is required")
 
     @contextmanager
     def checkout(self, revision):
+        self.check_revision(revision)
         with tempfile.TemporaryDirectory(dir=self.root, prefix="verify-") as temp:
             work = Path(temp).resolve() / "checkout"
             assert work.is_relative_to(self.root.resolve())
-            self.git("worktree", "add", "--detach", str(work), revision)
+            self.git("worktree", "add", "--detach", str(work), f"{revision}^{{commit}}")
             try:
                 yield work
             finally:

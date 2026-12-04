@@ -45,6 +45,8 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8001/payments -ContentType 
 
 The native monitor reads the Prometheus exposition endpoint directly every five seconds. To also use a standalone Prometheus, run it on the same host with [the scrape configuration](ops/prometheus.yml) and a bounded retention, e.g. `--storage.tsdb.retention.time=1d`. Lack of fresh samples results in `UNKNOWN`. The native monitor retains one day of samples, rotates JSON logs, and keeps incident evidence and append-only audit records in SQLite.
 
+On first startup in a new state directory, `python -m phoenix run .phoenix --min-requests 20 --error-rate 0.10` sets the minimum requests and 5xx fraction per detection window. The example uses the release defaults. Phoenix saves them in SQLite and displays them in the authenticated health API. Existing directories retain their commissioning values. Recovery verification uses its own fixed health policy.
+
 ## Local AI and patch verification
 
 The missing-discount incident can also be investigated offline. When both a matching error log and the seeded Git rule are present, the incident view and JSON report include a rule-based hypothesis, its two evidence references and a suggested regression test. The observed log omits the request value, so the proposed cause stays unverified.
@@ -108,4 +110,21 @@ $env:PHOENIX_LIVE_TEST = "1"
 Remove-Item Env:\PHOENIX_LIVE_TEST
 ```
 
-See the [implementation plan](docs/implementation-plan.md) for milestones, acceptance tests and outstanding release work. Apache License 2.0 applies to this repository. [License text](LICENSE)
+## Release validation on a CPU laptop
+
+The dashboard and policy worker share one FastAPI process on port 8000. A separate FastAPI process serves dummy transactions on port 8001. The controller checks the child's identity before collecting telemetry or executing an approved action. Phoenix stores incidents, decisions and audit events in SQLite. It sends a bounded evidence packet to local Ollama and runs candidate pricing tests in two short-lived, offline Linux containers. Only the dashboard approver can authorize promotion of a verified change to the demo.
+
+For the complete verification run on Windows, use a local Ollama server with `qwen2.5-coder:1.5b` installed and a running Linux Docker engine with `python:3.13-alpine` already downloaded. This laptop uses the `PhoenixDocker` WSL2 distribution. The native Docker CLI is also supported. The following commands run the real-clock benchmark using disposable data and a test approver. Your running dashboard can stay open.
+
+```powershell
+.\.venv\Scripts\python -m pip install -e ".[test,ai,ml,benchmark]"
+$env:PHOENIX_VERIFY_DEMO = "1"
+$env:PHOENIX_RELEASE_BENCH = "1"
+try {
+    .\.venv\Scripts\python -m pytest -o junit_family=legacy --junitxml=.pytest_cache/release.xml
+} finally {
+    Remove-Item Env:\PHOENIX_VERIFY_DEMO, Env:\PHOENIX_RELEASE_BENCH
+}
+```
+
+The release record maps every SRS requirement and acceptance case to evidence. It includes measured CPU timings, memory use, a CSV from a resolved incident and the remaining owner walkthrough. [Phase 8 release record](docs/phase-8/validation.md) · [Implementation plan](docs/implementation-plan.md) · [Apache License 2.0](LICENSE)

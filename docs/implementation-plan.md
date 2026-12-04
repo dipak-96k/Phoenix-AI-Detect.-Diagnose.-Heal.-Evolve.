@@ -15,7 +15,7 @@ The owner selected Apache License 2.0 and authorized one FastAPI payment service
 | Setup, demo and monitoring | Apache license, local-only service, bounded fault lab, SQLite, JSON logs, Prometheus exposition, native polling and incident dashboard. A real Windows run reproduced the null-discount defect and opened one incident. | Check standalone Prometheus scrape status if running Prometheus separately. |
 | ML and investigation | The dashboard saved a real local 1.5B diagnosis and four LangGraph checkpoints. Both the 1.5B and 3B models completed the CPU benchmark on the same recorded incident. | Collect and label representative windows for the optional Isolation Forest evaluation. Assess diagnosis quality on additional incidents. |
 | Patch and recovery | The local model's proposed fix passed the Phase 5 Docker check. Phase 6 exercises cover rejection, expiry, duplicate approval, sustained recovery and escalation using disposable data. | Owner review of the verified candidate and a live dashboard decision on the named demo. The live restart demonstration remains open. |
-| Dashboard and release | Live overview, linked evidence, patch and approval review, incident timeline, plain-text and JSON exports. All four Phase 7 scenarios have disposable rehearsal evidence. | Owner walkthrough on the named demo, release measurements and publication decision. |
+| Dashboard and release | Live overview, linked evidence, patch and approval review, incident timeline, plain-text and JSON exports. All four Phase 7 scenarios have disposable rehearsal evidence. Phase 8 adds a real-clock CPU acceptance benchmark, installed-package tests and the [release record](phase-8/validation.md). | Owner walkthrough on the named demo, independent setup confirmation and publication decision. |
 
 The dates below are the original estimates for planning. The repository and tests are the record of implemented work.
 
@@ -130,6 +130,8 @@ The recorded browser session shows the overview update after a fault, both dashb
 - **Done when** all four scenarios have expected and observed results, and a viewer can follow at least one full incident from detection to verified recovery using the UI. Show that a reviewable patch and a restart or rollback are distinct outcomes. Covers FR-027–029 and the dashboard/report portion of AT-08.
 
 ### Phase 8 · Prove the release on your PC · Days 81–90 · P-047–052
+
+The [release record](phase-8/validation.md) maps the SRS to executable checks, distinguishes measured and controlled-clock results, and identifies the owner decisions still open.
 
 - **Build with Codex.** Run AT-01 through AT-08 and map every High-priority requirement to evidence. Include authorization, invalid transitions, interrupted workflows, duplicate requests, resource caps, redaction and checks that untrusted log text cannot authorize an action. Export detection, investigation and recovery timings, test outcomes, model latency and peak RAM. Document reproducible setup, architecture, screenshots and limitations.
 - **Your part.** Follow the README from a clean local setup. Inspect the evidence, approve the release scope, and decide when to publish the walkthrough and tag v1.0.

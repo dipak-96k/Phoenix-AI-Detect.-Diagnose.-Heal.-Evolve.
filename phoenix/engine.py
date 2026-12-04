@@ -11,7 +11,7 @@ from . import investigation as ai
 from .core import (
     BASE,
     ERROR_RATE,
-    MIN_REQUESTS,
+    DetectionPolicy,
     MODEL,
     POLL,
     RECOVERY_ATTEMPTS,
@@ -37,7 +37,7 @@ class Refused(ValueError):
     pass
 
 
-def fault_condition(rows, now, window=WINDOW):
+def fault_condition(rows, now, window=WINDOW, policy=DetectionPolicy()):
     if not rows or now - rows[-1]["at"] > 2 * POLL:
         return "telemetry_stale", None
     if len(rows) < 2:
@@ -59,7 +59,7 @@ def fault_condition(rows, now, window=WINDOW):
     mid = max((r for r in readings if r["at"] <= now - window), key=lambda r: r["at"])
     for a, b in [(start, mid), (mid, readings[-1])]:
         count = b["requests"] - a["requests"]
-        if count < MIN_REQUESTS or (b["errors"] - a["errors"]) / count <= ERROR_RATE:
+        if count < policy.min_requests or (b["errors"] - a["errors"]) / count <= policy.error_rate:
             return None, None
     return "payment_errors", start["at"] + 2 * window
 
@@ -67,6 +67,7 @@ def fault_condition(rows, now, window=WINDOW):
 class Engine:
     def __init__(self, home, target):
         self.home, self.target = home, target
+        self.detection_policy = home.detection_policy()
         self.stop = threading.Event()
         self.worker = None
         self.jobs = set()
@@ -155,7 +156,7 @@ class Engine:
             rows = db.execute(
                 "SELECT * FROM samples WHERE at>=? ORDER BY at", (now - 2 * WINDOW - 2 * POLL,)
             ).fetchall()
-            kind, mature = fault_condition(rows, now)
+            kind, mature = fault_condition(rows, now, policy=self.detection_policy)
             if kind:
                 active = db.execute(
                     "SELECT id,state,resolved FROM incidents WHERE kind=? ORDER BY opened DESC LIMIT 1",
@@ -164,14 +165,16 @@ class Engine:
                 regression = active is not None and active["state"] == "RESOLVED"
                 if regression:
                     fresh = [r for r in rows if r["at"] > active["resolved"]]
-                    regression = fault_condition(fresh, now)[0] == kind
+                    regression = (
+                        fault_condition(fresh, now, policy=self.detection_policy)[0] == kind
+                    )
                 if active is None or regression:
                     revision = values[4] or self.home.config()["revision"]
                     evidence = ai.collect(self.home, kind, (now, *values[:4], revision, values[5]))
                     if regression and now - active["resolved"] <= 300:
                         db.execute(
                             "UPDATE incidents SET state='REOPENED',resolved=NULL,revision=?,evidence=?,"
-                            "diagnosis=NULL,verification=NULL,good=0 WHERE id=?",
+                            "diagnosis=NULL,investigation_seconds=NULL,verification=NULL,good=0 WHERE id=?",
                             (revision, json.dumps(evidence), active["id"]),
                         )
                         audit(db, "detector", "regression_reopened", active["id"], detail=kind)
@@ -489,7 +492,7 @@ class Engine:
                 raise Refused("Unknown recovery operation")
         return approved_instance, revision
 
-    def investigate(self, iid, task="diagnose"):
+    def investigate(self, iid, task="diagnose", *, actor="operator"):
         if task not in {"diagnose", "propose", "verify"}:
             raise Refused("Unknown investigation task")
         if not self.model_lock.acquire(blocking=False):
@@ -521,7 +524,7 @@ class Engine:
                     "propose": "patch_requested",
                     "diagnose": "investigation_requested",
                 }[task]
-                audit(db, "operator", event, iid)
+                audit(db, actor, event, iid)
             self.background(self._investigate, dict(row), task)
         except BaseException:
             self.model_lock.release()
@@ -546,7 +549,7 @@ class Engine:
                         (iid, row["revision"]),
                     ).fetchone()
                 if prior is None:
-                    replacement = run_model(self.home, iid, evidence, "propose")
+                    replacement = self._model_run(iid, evidence, "propose")
                     with database(self.home.db, True) as db:
                         db.execute(
                             "INSERT OR REPLACE INTO proposals VALUES(?,?,?,?,?,?)",
@@ -571,7 +574,7 @@ class Engine:
                     return
                 result = ai.verify(self.home, row["revision"], STABLE)
             else:
-                result = run_model(self.home, iid, evidence, "diagnose")
+                result = self._model_run(iid, evidence, "diagnose")
             with database(self.home.db, True) as db:
                 if task == "verify":
                     db.execute(
@@ -609,13 +612,30 @@ class Engine:
         finally:
             self.model_lock.release()
 
-    def lab(self, scenario):
+    def _model_run(self, iid, evidence, task):
+        started = time.monotonic()
+        outcome = "failed"
+        try:
+            result = run_model(self.home, iid, evidence, task)
+            outcome = "completed"
+            return result
+        finally:
+            detail = dict(
+                task=task,
+                model=MODEL,
+                outcome=outcome,
+                elapsed_s=round(time.monotonic() - started, 3),
+            )
+            with database(self.home.db, True) as db:
+                audit(db, "worker", "local_model_run", iid, detail=json.dumps(detail))
+
+    def lab(self, scenario, *, actor="operator"):
         if scenario not in FAULTS or not self.lab_lock.acquire(blocking=False):
             raise Refused("Unknown scenario or another exercise is running")
         try:
             self.target.simulate(scenario)
             with database(self.home.db, True) as db:
-                audit(db, "operator", "demo_fault_started", detail=scenario)
+                audit(db, actor, "demo_fault_started", detail=scenario)
             self.background(self._traffic, scenario)
         except BaseException:
             self.lab_lock.release()

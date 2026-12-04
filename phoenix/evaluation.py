@@ -23,6 +23,7 @@ FIELDS = ("at", "scenario", "label", "rule", *FEATURES)
 
 
 def windows(home):
+    policy = home.detection_policy()
     with database(home.db) as db:
         samples = db.execute("SELECT * FROM samples ORDER BY at").fetchall()
         exercises = db.execute(
@@ -49,7 +50,7 @@ def windows(home):
         errors = 0 if missing else max(0, b["errors"] - a["errors"])
         latency = 0 if missing else max(0, b["seconds"] - a["seconds"])
         scenario = next((e["detail"] for e in reversed(exercises) if 0 <= now - e["at"] <= 150), "")
-        rule = int(fault_condition(list(history), now)[0] is not None)
+        rule = int(fault_condition(list(history), now, policy=policy)[0] is not None)
         features = (
             count / max(b["at"] - a["at"], 1),
             errors / max(count, 1),

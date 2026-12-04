@@ -1,0 +1,2 @@
+incident,scenario,state,detection_after_maturity_s,investigation_s,time_to_recover_from_detection_s,post_patch_test_exit,pre_patch_test_exit,pre_patch_tests,post_patch_tests,episode_time_to_recover_s
+7df8696713d043cbbabc3dfef679173e,payment_errors,RESOLVED,1.5876400470733643,10.82956820000254,56.104310750961304,0,1,3,3,56.104310750961304

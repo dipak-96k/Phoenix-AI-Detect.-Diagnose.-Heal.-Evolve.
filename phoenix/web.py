@@ -344,13 +344,20 @@ def create_app(home, target=None, *, background=True):
     @app.post("/lab")
     async def lab(request: Request):
         f = await form(request, "operator")
-        await run_in_threadpool(engine.lab, f.get("scenario", ""))
+        await run_in_threadpool(
+            engine.lab, f.get("scenario", ""), actor=check(request, "operator")["role"]
+        )
         return RedirectResponse("/", 303)
 
     @app.post("/incidents/{iid}/investigate")
     async def investigate(iid: str, request: Request):
         f = await form(request, "operator")
-        await run_in_threadpool(engine.investigate, iid, f.get("task", "diagnose"))
+        await run_in_threadpool(
+            engine.investigate,
+            iid,
+            f.get("task", "diagnose"),
+            actor=check(request, "operator")["role"],
+        )
         return RedirectResponse("/incidents/" + iid, 303)
 
     @app.post("/incidents/{iid}/propose")
@@ -409,6 +416,8 @@ def create_app(home, target=None, *, background=True):
             sample=data["sample"],
             freshness=data["freshness"],
             last_successful_scrape=data["last_scrape"],
+            min_requests_per_window=engine.detection_policy.min_requests,
+            error_rate_threshold=engine.detection_policy.error_rate,
         )
 
     @app.get("/api/incidents/{iid}")
@@ -441,8 +450,11 @@ def create_app(home, target=None, *, background=True):
         check(request)
         with database(home.db) as db:
             rows = db.execute(
-                "SELECT id,kind,state,detected_seconds,investigation_seconds,"
-                "resolved-opened AS incident_duration_seconds,verification FROM incidents ORDER BY opened"
+                "SELECT id,kind,state,detected_seconds,CASE WHEN diagnosis IS NOT NULL THEN investigation_seconds END,"
+                "resolved-opened AS lifetime_recovery_s,"
+                "resolved-COALESCE((SELECT at FROM audit WHERE incident=i.id AND "
+                "event='regression_reopened' ORDER BY seq DESC LIMIT 1),opened) AS recovery_s,"
+                "verification FROM incidents i ORDER BY opened"
             ).fetchall()
         out = io.StringIO()
         writer = csv.writer(out)
@@ -455,11 +467,25 @@ def create_app(home, target=None, *, background=True):
                 "investigation_s",
                 "time_to_recover_from_detection_s",
                 "post_patch_test_exit",
+                "pre_patch_test_exit",
+                "pre_patch_tests",
+                "post_patch_tests",
+                "episode_time_to_recover_s",
             ]
         )
         for r in rows:
             v = json.loads(r["verification"] or "null")
-            writer.writerow([*list(r)[:-1], v["after"]["exit_code"] if v else None])
+            before, after = (v["before"], v["after"]) if v else ({}, {})
+            writer.writerow(
+                [
+                    *list(r)[:6],
+                    after.get("exit_code"),
+                    before.get("exit_code"),
+                    before.get("tests"),
+                    after.get("tests"),
+                    r["recovery_s"],
+                ]
+            )
         return Response(
             out.getvalue(),
             media_type="text/csv",
