@@ -21,6 +21,8 @@ The real-clock patch test uses the production API handlers, worker threads, targ
 
 **Native-process follow-up, 4 December 2026.** The same release wheel passed the missing native test in 124.90 seconds. A Linux container ran the dashboard and its managed payment child on real sockets at 127.0.0.1:8000 and :8001 in its own network namespace. A healthy dummy payment succeeded, the seeded fault opened one incident 0.45 seconds after rule maturity, and rejecting the proposed restart produced zero executions. The two processes peaked at 105.6 MiB sampled RSS with one CPU and a 512 MiB container limit. This test uses the deterministic detector and does not load Ollama. The Windows dashboard stayed available for owner review. [Native socket test](../../tests/test_live_demo.py) · [Machine-readable results](results.json) · [Earlier Windows native run](../phase-6-recovery.json)
 
+**Windows native-process follow-up, 5 December 2026.** With both Windows ports free, the installed wheel also passed the native socket test on the laptop in 126.92 seconds using disposable state. Detection followed window maturity by 0.61 seconds. Rejecting the proposed restart left the execution count at zero. The controller and payment child together peaked at 134.8 MiB sampled RSS during the fault. [Recorded results](results.json)
+
 ## Measurements and exports
 
 | Installed-wheel benchmark | Measured result |
@@ -98,7 +100,7 @@ The evidence index below uses the repository's test modules so each check can be
 | NFR-009 | Maintainability | Tests cover monitoring, policy, model validation, packaging and the dashboard. Pydantic models, typed graph state and detector configuration define interface contracts. Legacy internal functions still have partial type annotations. |
 | NFR-010 | Idempotence and interruption | Concurrent decisions execute once. Interrupted verification escalates. Interrupted investigation returns to OPEN for review or another run. |
 | NFR-011 | One operator workflow | The browser walkthrough follows the incident from evidence through approval to the resolved viewer timeline and report download. |
-| NFR-012 | Local portability | Windows clean-install and Linux native-socket runs passed using the same wheel. The README covers setup on both systems. The manually dispatched GitHub workflow also enables the native test. |
+| NFR-012 | Local portability | The same wheel passed native-socket tests on Windows and Linux. The README covers setup on both systems. The manually dispatched GitHub workflow also enables the native test. |
 | NFR-013 | Transactional persistence | Incident decisions and their audit entries share SQLite transactions. A persisted execution intent precedes external effects. Interruption escalates for review across the process boundary. |
 | NFR-014 | One inference at a time | The controller rejects a second investigation while the first holds the local model lock. Run one controller per authorized target. |
 | NFR-015 | Transparent hypotheses | AI and deterministic explanations are labeled unverified. The tested candidate, execution decision and verified health each have separate evidence. |

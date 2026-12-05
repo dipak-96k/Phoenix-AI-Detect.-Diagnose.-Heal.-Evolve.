@@ -79,9 +79,23 @@
     "minimum_system_available_gib": 0.42
   },
   "native_loopback_check": {
-    "current": "Passed on 4 December 2026 with the release wheel in an isolated Linux network",
+    "current": "Passed with the same release wheel on Linux (4 December) and native Windows (5 December 2026)",
     "windows_suite": "Skipped on 3 December because the existing host demo occupied ports 8000 and 8001",
     "prior_result": "../phase-6-recovery.json",
+    "native_windows_run": {
+      "source_commit_at_start": "cf3e5e48eb19103c0f90f53d129d91c140e7818c",
+      "wheel_sha256": "bace8fc9c31aa601fdf7f9b580e687d97e7d720e26880fc0a2cfde15c4b32667",
+      "started": "2026-12-05T13:37:48.236053+05:30",
+      "test": "test_live_payment_window",
+      "passed": 1,
+      "pytest_suite_duration_s": 126.917,
+      "scope": "Installed Windows wheel, native dashboard and managed payment child on real loopback sockets, temporary SQLite and Git state",
+      "fault": "missing_discount",
+      "outcome": "One payment_errors incident, proposed restart rejected, zero recovery executions",
+      "fault_through_rejection_s": 121.1,
+      "detection_after_maturity_s": 0.61,
+      "sampled_controller_and_child_peak_rss_mib": 134.8
+    },
     "isolated_linux_run": {
       "source_commit": "6ba5739dcafc785836c2fa9437c0786fdee0b003",
       "wheel_sha256": "bace8fc9c31aa601fdf7f9b580e687d97e7d720e26880fc0a2cfde15c4b32667",
