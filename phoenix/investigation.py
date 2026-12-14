@@ -162,7 +162,7 @@ def ask(schema, task, evidence, model=MODEL, keep_alive="5m"):
         raise ModelUnavailable("Ollama or the selected local model is unavailable") from exc
 
 
-def diagnose(evidence, model=MODEL, keep_alive="5m"):
+def _diagnosis_evidence(evidence):
     # The collector reads one revision and time window. Show one example of each
     # repeated error so a small model has room to consider both logs and code.
     packet = []
@@ -176,17 +176,32 @@ def diagnose(evidence, model=MODEL, keep_alive="5m"):
             item = dict(item, matching_logs_in_packet=1)
             log_examples[code] = item
         packet.append(item)
-    result = ask(
-        Diagnosis,
-        "Write a short JSON object with four fields. In cause, explain how the observed code "
-        "could produce the logged error. In uncertainty, name the missing observation. In "
-        "evidence_refs, copy one relevant log ID and one relevant Git ID if available. In "
-        "recommended_test, give two concrete inputs whose outcomes would distinguish the cause. "
-        "Use one sentence per text field. An unobserved input is only a hypothesis.",
-        packet,
-        model,
-        keep_alive,
-    )
+    return packet
+
+
+def diagnose(evidence, model=MODEL, keep_alive="5m"):
+    packet = _diagnosis_evidence(evidence)
+    metric = next((item for item in packet if item["id"] == "metric:1"), {})
+    if metric.get("kind") in {"health_failure", "telemetry_stale"}:
+        # The pricing rule doesn't implement the probes. Keep any correlated error logs.
+        packet = [item for item in packet if not item["id"].startswith("git:")]
+        health = {0: "failed", 1: "passed"}.get(metric.get("health"), "was unavailable")
+        counters = "unavailable" if metric.get("requests") is None else "available"
+        task = (
+            f"Observed facts: the health check {health}. The payment request counter was {counters}. "
+            "Summarize these observations for an operator in the cause field. Explain in uncertainty "
+            "which additional observation would identify the reason. Cite the supplied metric. "
+            "Recommend comparing GET /health and GET /metrics on the demo. Keep the reply brief."
+        )
+    else:
+        task = (
+            "Write a short JSON object with four fields. In cause, explain how the observed code "
+            "could produce the logged error. In uncertainty, name the missing observation. In "
+            "evidence_refs, copy one relevant log ID and one relevant Git ID if available. In "
+            "recommended_test, give two concrete inputs whose outcomes would distinguish the cause. "
+            "Use one sentence per text field. An unobserved input is only a hypothesis."
+        )
+    result = ask(Diagnosis, task, packet, model, keep_alive)
     if not set(result.evidence_refs).issubset({e["id"] for e in packet}):
         raise ValueError("Model cited an unknown evidence reference")
     return result.model_dump()

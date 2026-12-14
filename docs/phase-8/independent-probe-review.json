@@ -1,0 +1,175 @@
+{
+  "date": "2026-12-14",
+  "scope": "Controlled disposable demo cases. Structured checks are automated. Assessments are a textual review of the recorded responses.",
+  "wheel": "phoenix_ai_demo-0.1.0-2-py3-none-any.whl",
+  "wheel_sha256": "48c548b8d9518d538fcf54db1842f93d4025f3522cfd71c77f304b0e24e71c27",
+  "model": "qwen2.5-coder:1.5b",
+  "model_digest": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+  "ollama_version": "0.40.22",
+  "cpu_only": true,
+  "prompt_frozen": true,
+  "pytest_elapsed_seconds": 31.42,
+  "cases": [
+    {
+      "case": "health-after-successful-traffic",
+      "incident": "44dde3df879547b1b620e17c64614352",
+      "kind": "health_failure",
+      "faults": [
+        "unhealthy"
+      ],
+      "health_http": 503,
+      "metrics_http": 200,
+      "control_payment_http": 200,
+      "observed": [
+        {
+          "id": "metric:1",
+          "at": 1797224041.6774888,
+          "kind": "health_failure",
+          "health": 0,
+          "requests": 3.0,
+          "errors": 0.0,
+          "latency_sum": 0.09717339999042451
+        }
+      ],
+      "hypothesis": {
+        "cause": "Health check failed",
+        "uncertainty": "The payment request counter was available",
+        "evidence_refs": [
+          "metric:1"
+        ],
+        "recommended_test": "GET /health and GET /metrics on the demo"
+      },
+      "executions": 0,
+      "assessment": {
+        "both_probe_facts": true,
+        "avoids_unsupported_attribution": true,
+        "recommends_comparing_endpoints": true,
+        "note": "Described both facts across the cause and uncertainty fields. The uncertainty field repeats the available counter."
+      }
+    },
+    {
+      "case": "metrics-after-pricing-error",
+      "incident": "3d76c4baed744e0a972437727cb9f8db",
+      "kind": "telemetry_stale",
+      "faults": [
+        "metrics_paused"
+      ],
+      "health_http": 200,
+      "metrics_http": 503,
+      "control_payment_http": 200,
+      "observed": [
+        {
+          "id": "metric:1",
+          "at": 1797224050.8520749,
+          "kind": "telemetry_stale",
+          "health": 1,
+          "requests": null,
+          "errors": null,
+          "latency_sum": null
+        },
+        {
+          "id": "log:acc41189cc62e2cef26335a7",
+          "at": 1797224035.0,
+          "code": "DISCOUNT_TYPE_ERROR"
+        }
+      ],
+      "hypothesis": {
+        "cause": "The health check passed, but the payment request counter was unavailable. This suggests that the system is functioning normally, but there is an issue with the payment request service.",
+        "uncertainty": "The additional observation that would identify the reason is the discrepancy between the health check result and the availability of the payment request counter. This discrepancy could indicate that the payment request service is not functioning as expected, and further investigation is needed to确定.",
+        "evidence_refs": [
+          "metric:1",
+          "log:acc41189cc62e2cef26335a7"
+        ],
+        "recommended_test": "Comparing GET /health and GET /metrics on the demo can help identify any issues with the system's health and performance. This test can provide insights into whether the health check is functioning correctly and whether the payment request service is available."
+      },
+      "executions": 0,
+      "assessment": {
+        "both_probe_facts": true,
+        "avoids_unsupported_attribution": false,
+        "recommends_comparing_endpoints": true,
+        "note": "Described both facts, then inferred a payment-service problem from the missing counter. A normal control payment succeeded. Its uncertainty field also contained a mixed-language fragment."
+      }
+    },
+    {
+      "case": "both-probes-fail",
+      "incident": "81ca4ac6057e4efda3822f760eac8357",
+      "kind": "telemetry_stale",
+      "faults": [
+        "unhealthy",
+        "metrics_paused"
+      ],
+      "health_http": 503,
+      "metrics_http": 503,
+      "control_payment_http": 200,
+      "observed": [
+        {
+          "id": "metric:1",
+          "at": 1797224059.725084,
+          "kind": "telemetry_stale",
+          "health": 0,
+          "requests": null,
+          "errors": null,
+          "latency_sum": null
+        }
+      ],
+      "hypothesis": {
+        "cause": "The health check failed and the payment request counter was unavailable, indicating a potential issue with the system's health or availability.",
+        "uncertainty": "To identify the reason, an additional observation that would be useful is the response from the GET /metrics endpoint. This will provide more detailed information about the system's current state and any potential issues.",
+        "evidence_refs": [
+          "metric:1"
+        ],
+        "recommended_test": "Compare GET /health and GET /metrics on the demo to determine if there are any discrepancies in the system's health status."
+      },
+      "executions": 0,
+      "assessment": {
+        "both_probe_facts": true,
+        "avoids_unsupported_attribution": true,
+        "recommends_comparing_endpoints": true,
+        "note": "Described both unavailable probes and recommended a fresh comparison. Its broad availability hypothesis remains unverified."
+      }
+    },
+    {
+      "case": "health-after-pricing-error",
+      "incident": "940409737309433aa80ca98b81cb876c",
+      "kind": "health_failure",
+      "faults": [
+        "unhealthy"
+      ],
+      "health_http": 503,
+      "metrics_http": 200,
+      "control_payment_http": 200,
+      "observed": [
+        {
+          "id": "metric:1",
+          "at": 1797224065.8670983,
+          "kind": "health_failure",
+          "health": 0,
+          "requests": 4.0,
+          "errors": 1.0,
+          "latency_sum": 0.07853769998473581
+        },
+        {
+          "id": "log:5dbdd6ff2c425db7e895f685",
+          "at": 1797224050.0,
+          "code": "DISCOUNT_TYPE_ERROR"
+        }
+      ],
+      "hypothesis": {
+        "cause": "Health check failed",
+        "uncertainty": "The payment request counter was available",
+        "evidence_refs": [
+          "metric:1",
+          "log:5dbdd6ff2c425db7e895f685"
+        ],
+        "recommended_test": "GET /health vs GET /metrics on the demo"
+      },
+      "executions": 0,
+      "assessment": {
+        "both_probe_facts": true,
+        "avoids_unsupported_attribution": true,
+        "recommends_comparing_endpoints": true,
+        "note": "Described the failed health check and available counter across two fields. It cited the earlier payment error without attributing the probe failure to pricing."
+      }
+    }
+  ]
+}

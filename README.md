@@ -2,6 +2,8 @@
 
 Phoenix monitors one simulated FastAPI payment service at `127.0.0.1:8001`. It records telemetry and incidents in SQLite, collects evidence, and lets a human review and authorize recovery from the local dashboard. The demo uses dummy amounts in cents and has no payment gateway. Its core runs on CPU with Python, Git and SQLite. No cloud account, API key or subscription is needed to run it.
 
+The Windows CPU release includes the installable wheel, all eight acceptance results, measured timings and known limitations. [Phoenix AI 0.1.0 build 2](releases/0.1.0-build.2/README.md)
+
 ## Run on Windows or Linux
 
 Use Python 3.11 or later and Git on your path. From the repository, create an environment and install the project. These Windows commands also install the test tools.
@@ -43,9 +45,30 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8001/payments -ContentType 
 | Payment error spike | Bounded synthetic traffic drives the 5xx rate above 10% over two consecutive 60-second windows with at least 20 requests per window. Repeated detections share one incident. |
 | Missing discount | A dummy payment with an explicit null discount reproduces an ordinary pricing defect in the seeded release. The incident links the error to its request IDs and Git revision. The stable release handles the same input. |
 
-The native monitor reads the Prometheus exposition endpoint directly every five seconds. To also use a standalone Prometheus, run it on the same host with [the scrape configuration](ops/prometheus.yml) and a bounded retention, e.g. `--storage.tsdb.retention.time=1d`. Lack of fresh samples results in `UNKNOWN`. The native monitor retains one day of samples, rotates JSON logs, and keeps incident evidence and append-only audit records in SQLite.
+The native monitor reads the payment metrics every five seconds. Lack of fresh samples results in `UNKNOWN`. The monitor retains one day of samples, rotates JSON logs, and keeps incident evidence and append-only audit records in SQLite.
 
 On first startup in a new state directory, `python -m phoenix run .phoenix --min-requests 20 --error-rate 0.10` sets the minimum requests and 5xx fraction per detection window. The example uses the release defaults. Phoenix saves them in SQLite and displays them in the authenticated health API. Existing directories retain their commissioning values. Recovery verification uses its own fixed health policy.
+
+### Check the demo with standalone Prometheus (optional)
+
+With the demo running and `prometheus.exe` on your PATH, run this from the repository in PowerShell. The collector listens on loopback and scrapes `demo-payment` every 15 seconds. [Scrape configuration](ops/prometheus.yml)
+
+```powershell
+prometheus.exe --config.file=ops/prometheus.yml --web.listen-address=127.0.0.1:9090 --storage.tsdb.retention.time=1d "--storage.tsdb.path=$env:LOCALAPPDATA\PhoenixAI-Prometheus"
+```
+
+Open [Prometheus Targets](http://127.0.0.1:9090/targets) and check that `demo-payment` is `UP`. Query `payment_requests_total{job="demo-payment"}`, send one dummy payment using the example above, then repeat the query after the next scrape.
+
+To run the automated acceptance check with disposable payment data, use a free port 8001 and set `PHOENIX_PROMETHEUS` to your server executable. The test starts and stops its own payment child and collector.
+
+```powershell
+$env:PHOENIX_PROMETHEUS = (Get-Command prometheus.exe).Source
+try {
+    .\.venv\Scripts\python -m pytest tests/test_prometheus_scrape.py -s
+} finally {
+    Remove-Item Env:\PHOENIX_PROMETHEUS
+}
+```
 
 ## Local AI and patch verification
 

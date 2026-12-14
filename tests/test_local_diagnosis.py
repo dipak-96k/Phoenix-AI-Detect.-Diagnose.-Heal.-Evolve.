@@ -79,6 +79,38 @@ def test_repeated_log_samples_keep_one_citable_example(monkeypatch):
     ]
 
 
+@pytest.mark.parametrize(
+    "kind, health, requests, facts",
+    [
+        ("health_failure", 0, 0, "the health check failed. The payment request counter was available."),
+        ("telemetry_stale", 1, None, "the health check passed. The payment request counter was unavailable."),
+    ],
+)
+def test_probe_diagnosis_keeps_telemetry_and_logs(monkeypatch, kind, health, requests, facts):
+    metric = {"id": "metric:1", "kind": kind, "health": health, "requests": requests}
+    evidence = [
+        {"id": "log:1", "code": "DEMO_FORCED_ERROR"},
+        metric,
+        {"id": "git:2", "source": "return cents - discount"},
+    ]
+    answer = dict(
+        cause="Probe observation.", uncertainty="Cause unknown.",
+        evidence_refs=["metric:1"], recommended_test="Compare /health and /metrics.",
+    )
+    reply = {"done": True, "message": {"content": json.dumps(answer)}}
+    calls = transport(monkeypatch, reply)
+    assert ai.diagnose(evidence) == answer
+    body = json.loads(calls[0].content)
+    prompt = json.loads(body["messages"][1]["content"])
+    assert prompt["evidence"] == [dict(evidence[0], matching_logs_in_packet=1), metric]
+    assert facts in prompt["task"]
+    assert "/health" in prompt["task"] and "/metrics" in prompt["task"]
+    assert body["format"]["properties"]["evidence_refs"]["items"]["enum"] == ["log:1", "metric:1"]
+    reply["message"]["content"] = json.dumps(dict(answer, evidence_refs=["git:2"]))
+    with pytest.raises(ValueError, match="unknown evidence reference"):
+        ai.diagnose(evidence)
+
+
 def test_benchmark_reads_saved_packet_without_initializing_state(home, tmp_path):
     from conftest import open_incident
 

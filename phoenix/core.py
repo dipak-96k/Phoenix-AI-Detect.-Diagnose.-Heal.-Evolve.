@@ -156,8 +156,11 @@ class Home:
 
     def git(self, *args, data=None, outside=False):
         cmd = ["git", "-c", "core.autocrlf=false", "-c", "core.hooksPath=" + os.devnull]
+        if os.name == "nt":
+            cmd += ["-c", "core.longpaths=true"]
         if not outside:
-            cmd += ["--git-dir", str(self.repo)]
+            # Some Git for Windows commands also limit the length of GIT_DIR itself.
+            cmd += ["-C", str(self.repo), "--git-dir=."]
         env = dict(
             {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")},
             GIT_CONFIG_NOSYSTEM="1",
@@ -212,6 +215,19 @@ class Home:
         with tempfile.TemporaryDirectory(dir=self.root, prefix="verify-") as temp:
             work = Path(temp).resolve() / "checkout"
             assert work.is_relative_to(self.root.resolve())
+            if os.name == "nt":
+                # A linked worktree passes its absolute admin path to a child Git process.
+                # A private local clone can use a short, relative .git even in a deep directory.
+                self.git(
+                    "clone", "--local", "--no-hardlinks", "--no-checkout",
+                    str(self.repo.resolve()), str(work), outside=True,
+                )
+                self.git(
+                    "-C", str(work), "--git-dir=.git", "--work-tree=.", "checkout",
+                    "--detach", f"{revision}^{{commit}}", outside=True,
+                )
+                yield work
+                return
             self.git("worktree", "add", "--detach", str(work), f"{revision}^{{commit}}")
             try:
                 yield work

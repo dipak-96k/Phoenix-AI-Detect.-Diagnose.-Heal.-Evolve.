@@ -151,6 +151,24 @@ def test_out_of_scope_proposal_leaves_no_candidate_or_action(rehearsal, home, mo
     assert report["timeline"][-1]["event"] == "verify_incomplete"
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Git for Windows path handling")
+def test_setup_and_checkout_in_deep_windows_state_directory(tmp_path):
+    # Git adds object, hook and worktree paths beneath the state directory.
+    state = tmp_path
+    while len(str(state)) < 210:
+        state = state / "nested-demo-state"
+    home = Home(state)
+    home.setup()
+    revision = home.config()["revision"]
+    with home.checkout(revision) as work:
+        assert home.git("-C", str(work), "rev-parse", "HEAD", outside=True) == revision
+        assert home.git("-C", str(work), "rev-parse", "--abbrev-ref", "HEAD", outside=True) == "HEAD"
+        assert (work / "payment_rule.py").read_text(encoding="utf-8") == home.source(revision)
+    assert not work.exists()
+    home.setup()
+    assert home.config()["revision"] == revision
+
+
 def test_detector_commissioning_is_persistent_and_validated(tmp_path):
     from test_monitoring import samples
 

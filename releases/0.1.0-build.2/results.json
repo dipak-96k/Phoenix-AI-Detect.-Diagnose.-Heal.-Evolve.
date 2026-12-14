@@ -1,0 +1,254 @@
+{
+  "platform": "Windows, CPU only, disposable simulated payments",
+  "date": "2026-12-14",
+  "artifact": {
+    "name": "phoenix_ai_demo-0.1.0-2-py3-none-any.whl",
+    "sha256": "48c548b8d9518d538fcf54db1842f93d4025f3522cfd71c77f304b0e24e71c27",
+    "package_version": "0.1.0",
+    "build": 2,
+    "python": "3.13.5",
+    "matching_installed_package_files": 24,
+    "pip_check": "passed"
+  },
+  "installed_wheel_suite": {
+    "start": "2026-12-14T10:32:26.312793+05:30",
+    "passed": 63,
+    "failed": 0,
+    "skipped": 0,
+    "duration_s": 374.821,
+    "passing_test_durations_s": {
+      "tests.test_dashboard_rehearsal::test_viewer_sees_last_successful_scrape_after_collector_stops": 1.097,
+      "tests.test_dashboard_rehearsal::test_four_dashboard_exercises[payment_error-payment_errors]": 2.723,
+      "tests.test_dashboard_rehearsal::test_four_dashboard_exercises[metrics_paused-telemetry_stale]": 0.613,
+      "tests.test_dashboard_rehearsal::test_four_dashboard_exercises[unhealthy-health_failure]": 0.983,
+      "tests.test_dashboard_rehearsal::test_four_dashboard_exercises[missing_discount-payment_errors]": 18.107,
+      "tests.test_evaluation::test_chronological_ml_evaluation": 7.27,
+      "tests.test_live_demo::test_live_payment_window": 126.932,
+      "tests.test_local_diagnosis::test_local_diagnosis_constrains_citations_and_uses_cpu": 0.002,
+      "tests.test_local_diagnosis::test_incomplete_or_invalid_diagnosis_is_rejected[envelope0-ValidationError]": 0.002,
+      "tests.test_local_diagnosis::test_incomplete_or_invalid_diagnosis_is_rejected[envelope1-ValueError]": 0.002,
+      "tests.test_local_diagnosis::test_incomplete_or_invalid_diagnosis_is_rejected[envelope2-ValueError]": 0.001,
+      "tests.test_local_diagnosis::test_repeated_log_samples_keep_one_citable_example": 0.001,
+      "tests.test_local_diagnosis::test_probe_diagnosis_keeps_telemetry_and_logs[health_failure-0-0-the health check failed. The payment request counter was available.]": 0.003,
+      "tests.test_local_diagnosis::test_probe_diagnosis_keeps_telemetry_and_logs[telemetry_stale-1-None-the health check passed. The payment request counter was unavailable.]": 0.003,
+      "tests.test_local_diagnosis::test_benchmark_reads_saved_packet_without_initializing_state": 0.067,
+      "tests.test_monitoring::test_rule_needs_mature_windows_traffic_and_fresh_metrics": 0.001,
+      "tests.test_monitoring::test_health_dedup_and_unknown_in_dashboard": 0.258,
+      "tests.test_monitoring::test_evidence_uses_allowed_fields_only": 0.108,
+      "tests.test_monitoring::test_local_model_outage_is_recorded_monitoring_continues": 0.132,
+      "tests.test_monitoring::test_offline_pricing_hypothesis_requires_log_and_matching_revision": 0.166,
+      "tests.test_monitoring::test_unlinked_diagnosis_and_external_patch_rejected": 0.001,
+      "tests.test_monitoring::test_worktree_and_verification_fail_closed": 0.34,
+      "tests.test_patch_review::test_windows_fallback_uses_the_project_guest_and_local_socket": 0.001,
+      "tests.test_patch_review::test_sandbox_requires_each_isolation_check": 0.006,
+      "tests.test_patch_review::test_sandbox_timeout_removes_only_its_own_container": 0.001,
+      "tests.test_patch_review::test_patch_evidence_survives_missing_sandbox_and_gates_application": 1.584,
+      "tests.test_patch_review::test_interrupted_recovery_is_never_replayed": 0.093,
+      "tests.test_payments::test_simulated_transactions_metrics_logs_and_faults": 0.185,
+      "tests.test_policy::test_dashboard_decision_exactly_once": 0.345,
+      "tests.test_policy::test_policy_refuses_unsafe_decisions[reject]": 0.157,
+      "tests.test_policy::test_policy_refuses_unsafe_decisions[expired]": 0.157,
+      "tests.test_policy::test_policy_refuses_unsafe_decisions[target]": 0.149,
+      "tests.test_policy::test_policy_refuses_unsafe_decisions[binding]": 0.152,
+      "tests.test_policy::test_policy_refuses_unsafe_decisions[identity]": 0.142,
+      "tests.test_policy::test_parallel_approval_has_one_winner": 0.111,
+      "tests.test_policy::test_fresh_request_rejects_old_fingerprint_and_changed_expiry": 0.222,
+      "tests.test_policy::test_pending_request_from_older_version_requires_fresh_review": 0.179,
+      "tests.test_policy::test_only_approved_bounded_changes": 0.12,
+      "tests.test_policy::test_rollback_expiring_during_release_check_keeps_active_revision": 0.259,
+      "tests.test_policy::test_rejected_rollback_leaves_active_code_intact": 0.417,
+      "tests.test_policy::test_sustained_recovery_or_escalation[True-SUCCEEDED]": 0.272,
+      "tests.test_policy::test_sustained_recovery_or_escalation[False-ESCALATED]": 0.308,
+      "tests.test_policy::test_other_release_or_late_recovery_cannot_resolve_incident[instance]": 0.429,
+      "tests.test_policy::test_other_release_or_late_recovery_cannot_resolve_incident[revision]": 0.442,
+      "tests.test_policy::test_other_release_or_late_recovery_cannot_resolve_incident[limit]": 0.445,
+      "tests.test_policy::test_other_release_or_late_recovery_cannot_resolve_incident[error_rate]": 0.326,
+      "tests.test_policy::test_other_release_or_late_recovery_cannot_resolve_incident[deadline]": 0.282,
+      "tests.test_policy::test_one_separately_approved_retry_then_escalation": 0.494,
+      "tests.test_policy::test_regression_after_resolution_gets_a_fresh_attempt_budget": 0.316,
+      "tests.test_policy::test_viewer_and_exports": 0.192,
+      "tests.test_policy::test_login_direct_navigation_and_retry": 0.145,
+      "tests.test_prometheus_scrape::test_standalone_prometheus_observes_payment": 36.031,
+      "tests.test_recovery_walkthrough::test_dashboard_recovery_walkthrough[recovered]": 0.984,
+      "tests.test_recovery_walkthrough::test_dashboard_recovery_walkthrough[still-failing]": 1.319,
+      "tests.test_release_acceptance::test_outage_preserves_new_detection_and_report": 0.815,
+      "tests.test_release_acceptance::test_untrusted_log_fields_excluded_at_every_boundary": 0.688,
+      "tests.test_release_acceptance::test_registered_target_and_commit_scope": 0.106,
+      "tests.test_release_acceptance::test_out_of_scope_proposal_leaves_no_candidate_or_action": 2.44,
+      "tests.test_release_acceptance::test_setup_and_checkout_in_deep_windows_state_directory": 1.411,
+      "tests.test_release_acceptance::test_detector_commissioning_is_persistent_and_validated": 1.132,
+      "tests.test_release_acceptance::test_csv_distinguishes_reopened_episode_and_missing_measurements": 0.12,
+      "tests.test_release_acceptance::test_pending_inference_cannot_start_second_job_and_can_recover": 0.142,
+      "tests.test_release_acceptance::test_wall_clock_verified_recovery": 162.417
+    }
+  },
+  "edge_walkthrough_suite": {
+    "start": "2026-12-14T21:38:46.541435+05:30",
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "duration_s": 76.357,
+    "passing_test_durations_s": {
+      "tests.record_dashboard::test_record_restart": 30.69,
+      "tests.record_dashboard::test_capture_verified_patch": 45.325
+    }
+  },
+  "real_clock": {
+    "fault_to_first_observed_incident_s": 121.35,
+    "execution_to_verified_health_s": 16.42,
+    "model_runs": [
+      {
+        "task": "diagnose",
+        "model": "qwen2.5-coder:1.5b",
+        "outcome": "completed",
+        "elapsed_s": 11.386
+      },
+      {
+        "task": "propose",
+        "model": "qwen2.5-coder:1.5b",
+        "outcome": "completed",
+        "elapsed_s": 3.8
+      }
+    ],
+    "sampled_peak_ollama_rss_mib": 1188.7,
+    "minimum_system_available_gib": 0.77,
+    "sampled_peak_test_process_rss_mib": 180.0,
+    "installed_ram_gib": 15.34,
+    "samples": 314,
+    "test_image": "sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e",
+    "incident_export": "benchmarks.csv"
+  },
+  "native_socket_test": {
+    "fault_through_rejection_s": 121.2,
+    "detection_after_maturity_s": 0.73,
+    "peak_controller_and_child_rss_mib": 135.2,
+    "restart_rejected": true,
+    "executions": 0
+  },
+  "standalone_prometheus": {
+    "version": "3.13.7",
+    "interval_s": 15,
+    "target": "demo-payment",
+    "up": 1,
+    "payment_requests_before": 0,
+    "payment_requests_after": 1,
+    "payment_errors": 0
+  },
+  "dashboard_exercises": [
+    {
+      "scenario": "payment_error",
+      "expected": "One sustained payment-error incident with a forced-error log.",
+      "incident_count": 1,
+      "signal": "payment_errors",
+      "status": "OPEN",
+      "observed_codes": [
+        "DEMO_FORCED_ERROR"
+      ],
+      "freshness_at_detection": "FRESH",
+      "health_at_detection": "HEALTHY",
+      "health_after": "HEALTHY",
+      "actions": [],
+      "executions": 0,
+      "patch_tests": null
+    },
+    {
+      "scenario": "metrics_paused",
+      "expected": "Unknown freshness with the previous successful scrape retained.",
+      "incident_count": 1,
+      "signal": "telemetry_stale",
+      "status": "OPEN",
+      "observed_codes": [],
+      "freshness_at_detection": "UNKNOWN",
+      "health_at_detection": "UNKNOWN",
+      "health_after": "UNKNOWN",
+      "actions": [],
+      "executions": 0,
+      "patch_tests": null
+    },
+    {
+      "scenario": "unhealthy",
+      "expected": "Rejection runs nothing; one newly approved restart recovers the service.",
+      "incident_count": 1,
+      "signal": "health_failure",
+      "status": "RESOLVED",
+      "observed_codes": [],
+      "freshness_at_detection": "FRESH",
+      "health_at_detection": "UNHEALTHY",
+      "health_after": "HEALTHY",
+      "actions": [
+        "REJECTED",
+        "SUCCEEDED"
+      ],
+      "executions": 1,
+      "patch_tests": null
+    },
+    {
+      "scenario": "missing_discount",
+      "expected": "An explicit null discount produces a cited, reproducible pricing defect.",
+      "incident_count": 1,
+      "signal": "payment_errors",
+      "status": "VERIFIED_CANDIDATE",
+      "observed_codes": [
+        "DISCOUNT_TYPE_ERROR"
+      ],
+      "freshness_at_detection": "FRESH",
+      "health_at_detection": "HEALTHY",
+      "health_after": "HEALTHY",
+      "actions": [],
+      "executions": 0,
+      "patch_tests": {
+        "before": {
+          "exit_code": 1,
+          "tests": 3,
+          "failures": [
+            "__main__.PricingTests.test_missing"
+          ],
+          "isolation": {
+            "non_root": true,
+            "capabilities_dropped": true,
+            "no_new_privileges": true,
+            "read_only_root": true,
+            "network_disabled": true,
+            "environment_cleared": true,
+            "memory_bounded": true,
+            "cpu_bounded": true,
+            "processes_bounded": true
+          }
+        },
+        "after": {
+          "exit_code": 0,
+          "tests": 3,
+          "failures": [],
+          "isolation": {
+            "non_root": true,
+            "capabilities_dropped": true,
+            "no_new_privileges": true,
+            "read_only_root": true,
+            "network_disabled": true,
+            "environment_cleared": true,
+            "memory_bounded": true,
+            "cpu_bounded": true,
+            "processes_bounded": true
+          }
+        },
+        "image": "sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e"
+      }
+    }
+  ],
+  "disposable_rollbacks": [
+    {
+      "case": "rollback fixes null discount",
+      "incident_status": "RESOLVED",
+      "executions_after_rejection": 0,
+      "executions_after_duplicate_submission": 1,
+      "post_recovery_payment_http": 200
+    },
+    {
+      "case": "persistent payment errors",
+      "incident_status": "ESCALATED",
+      "executions_after_rejection": 0,
+      "executions_after_duplicate_submission": 1,
+      "post_recovery_payment_http": 500
+    }
+  ]
+}
